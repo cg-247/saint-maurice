@@ -196,10 +196,10 @@ footer a{color:#bcd;text-decoration:underline}
 <div id="status">Chargement des donn&eacute;es&hellip;</div>
 
 <footer>
-  <span id="generatedAt">Mise &agrave; jour&nbsp;: 2026-11-29 13:52</span><br>
+  <span id="generatedAt">Mise &agrave; jour&nbsp;: 2026-11-29 15:39</span><br>
   <a id="link-readme" href="https://github.com/cg-247/saint-maurice#readme" target="_blank" rel="noopener">D&eacute;tails &amp; sources</a>
   &middot; <a href="mailto:charlesgauthier247@gmail.com?subject=Saint-Maurice%20%E2%80%94%20commentaire">Commentaires</a>
-  &middot; <span title="Version de la PWA install&eacute;e">v2.24.0</span>
+  &middot; <span title="Version de la PWA install&eacute;e">v2.24.1</span>
 </footer>
 
 <script>
@@ -278,31 +278,39 @@ function setGeneratedAt(iso) {
 }
 
 // --- Helpers ---
-// ----- Palette des SERIES : une grandeur = une teinte, partout -----
-// DOIT rester identique au bloc SERIES de animation.html.tpl. Les deux templates
-// sont des fichiers separes (pas de module partage), donc toute modification ici
-// doit etre repercutee la-bas — sinon un meme utilisateur voit deux codes couleur
-// selon qu'il ouvre la version bureau ou la version mobile.
+// Source commune injectee dans les gabarits bureau et mobile au rendu.
 const SERIES = {
-  turbine: { line: 'rgba(46,160,67,.85)',  solid: '#1a6e2a', label: 'Turbiné' },
+  turbine: { line: 'rgba(46,160,67,.85)', solid: '#1a6e2a', label: 'Turbiné' },
   deverse: { line: 'rgba(40,110,200,.90)', solid: '#1a3060', label: 'Déversé' },
-  // Orange : cf. le commentaire detaille dans animation.html.tpl (le cyan
-  // precedent etait trop proche de la pluie, avec qui il partage un panneau).
-  apport:  { line: 'rgba(230,120,20,.90)', solid: '#a8560c', label: 'Apport naturel' },
-  pluie:   { line: 'rgba(90,150,220,.85)', solid: '#3a6ea5', label: 'Pluie' },
-  neutre:  { line: 'rgba(140,140,140,.95)', solid: '#666',   label: 'N/D' },
-  // Remplissage d'un reservoir (% de la plage d'exploitation) : sarcelle, distincte du bleu du deverse et du vert du turbine.
+  apport: { line: 'rgba(230,120,20,.90)', solid: '#a8560c', label: 'Apport naturel' },
+  pluie: { line: 'rgba(90,150,220,.85)', solid: '#3a6ea5', label: 'Pluie' },
+  neutre: { line: 'rgba(140,140,140,.95)', solid: '#666', label: 'N/D' },
   remplissage: { line: 'rgba(13,148,136,.92)', solid: '#0f766e', label: 'Remplissage' }
 };
 
-// Epaisseur d'un trait de stem-plot selon la densite de points : evite qu'une serie
-// dense (vue Heure = 48 points, mais Jour = 15 sur un ecran etroit) se lise comme une
-// aire pleine. Identique a la fonction du meme nom dans animation.html.tpl.
+const RES_ECHELLE_MIN = 20;
+const RES_ECHELLE_PAS = 25;
+
 function stemWidth(plotW, nPts, base) {
   if (nPts <= 1) return base;
   const pas = plotW / (nPts - 1);
   return Math.max(0.4, Math.min(base, pas * 0.7));
 }
+
+function resDebitScale(maxVal) {
+  const need = Math.max(RES_ECHELLE_MIN, +maxVal || 0) * 1.05;
+  const n = Math.max(1, Math.ceil(need / RES_ECHELLE_PAS));
+  return { step: RES_ECHELLE_PAS, n: n, yMax: RES_ECHELLE_PAS * n };
+}
+
+function debitScale(maxVal) {
+  const need = Math.max(1, +maxVal || 0) * 1.05;
+  let step = 200;
+  while (Math.ceil(need / step) > 8) step += 200;
+  const n = Math.max(1, Math.ceil(need / step));
+  return { step: step, n: n, yMax: step * n };
+}
+
 
 // --- Acces aux frames meteo, tolerant aux deux formes ---
 // Depuis l'ajout des mesures par station (v2.15.0), frames[i] est un OBJET
@@ -462,30 +470,6 @@ function curSubj() {
 function resFillPct(r, niv) {
   if (niv == null || r.fillZero == null || r.fillSpan == null || r.fillSpan <= 0) return null;
   return Math.max(0, Math.min(110, (niv - r.fillZero) / r.fillSpan * 100));
-}
-// Echelle du deverse d'un reservoir (m3/s) : les paliers de 200 des centrales ecraseraient une courbe qui plafonne a 20-100.
-// L'axe part de 0 et une graduation tombe tous les RES_ECHELLE_PAS m3/s (25 par defaut). Hors regle des 200 m3/s (qui vise le
-// debit total des CENTRALES). Meme valeur dans le gabarit bureau (modale du reservoir et « toutes les centrales »).
-// PLANCHER au sommet (RES_ECHELLE_MIN) : sans lui, un deverse de 3 a 4 m3/s (Cinconsine) donnerait un axe de 0 a 5 et un saut de
-// 1 m3/s occuperait 1/5 de la hauteur, alors que la detection ne l'estime pas significatif.
-const RES_ECHELLE_MIN = 20;   // config/vannes.json > detection_reservoirs.echelle_min_m3s (injecte au rendu)
-const RES_ECHELLE_PAS = 25;   // config/vannes.json > detection_reservoirs.echelle_pas_m3s (injecte au rendu)
-function resDebitScale(maxVal) {
-  const need = Math.max(RES_ECHELLE_MIN, +maxVal || 0) * 1.05;
-  const n = Math.max(1, Math.ceil(need / RES_ECHELLE_PAS));
-  return { step: RES_ECHELLE_PAS, n: n, yMax: RES_ECHELLE_PAS * n };
-}
-// Echelle du DEBIT TOTAL (m3/s), MEME regle pour tous les graphiques de debit total, bureau et mobile : l'axe part de 0 et son
-// maximum est un MULTIPLE DE 200 (dynamique : il suit les donnees, mais par paliers de 200 au lieu de valeurs quelconques comme
-// 454 ou 1 187). Graduations tous les `step` m3/s : 200 normalement ; 400, 600... quand il y en aurait plus de 8, pour garder
-// une grille lisible (yMax reste un multiple de `step`, donc de 200). Marge de 5 % au-dessus du maximum pour les etiquettes.
-// ⚠ Garder alignee dans animation.html.tpl et animation-mobile.html.tpl (fichiers separes, sans module partage).
-function debitScale(maxVal) {
-  const need = Math.max(1, +maxVal || 0) * 1.05;
-  let step = 200;
-  while (Math.ceil(need / step) > 8) step += 200;
-  const n = Math.max(1, Math.ceil(need / step));
-  return { step: step, n: n, yMax: step * n };
 }
 function computeStats(arr) {
   let mn = Infinity, mx = -Infinity, sum = 0, n = 0;
