@@ -494,9 +494,9 @@ select{padding:2px 5px;font-size:11px;line-height:1.1;height:22px;
   <div id="topRight">
     <a id="link-mobile" href="mobile.html" title="Version pour cellulaire">📱 Mobile</a>
     &middot;
-    <span title="Version de la PWA install&eacute;e">v2.24.1</span>
+    <span title="Version de la PWA install&eacute;e">v2.24.2</span>
   </div>
-  <div id="generatedAt">Mise &agrave; jour&nbsp;: 2026-11-29 15:39</div>
+  <div id="generatedAt">Mise &agrave; jour&nbsp;: 2026-11-29 16:07</div>
 </div>
 <div id="modal-all">
   <div id="modal-all-card">
@@ -4799,8 +4799,11 @@ function modalKeep(c0) {
     if (c0.apports && c0.maxApport && c0.apports[i] > 0.15 * c0.maxApport) days.add(modalDayKey(i));   // apport : seuil 15 % du max observe
     if (pl) { const v = pl.hVals ? pl.hVals[i] : pl.vals[i]; if (v > 0.15 * (pl.hVals ? pl.hMax : pl.max)) days.add(modalDayKey(i)); }   // pluie : seuil 15 % du max observe
   }
+  // Fin de l'axe : les jours posterieurs au dernier jour garde restent affiches jusqu'a la derniere mesure (sinon la courbe
+  // s'arrete a la derniere variation alors que les donnees vont plus loin, et l'axe differe de « toutes les centrales »).
+  let lastKept = ''; for (const d of days) if (d > lastKept) lastKept = d;
   let keep = [];
-  for (let i = 0; i < N; i++) if (days.has(modalDayKey(i))) keep.push(i);
+  for (let i = 0; i < N; i++) { const d = modalDayKey(i); if (days.has(d) || (lastKept && d > lastKept)) keep.push(i); }
   if (!keep.length) keep = Array.from({ length: N }, (_, i) => i);
   modalKeepCache = { key: key, keep: keep };
   return keep;
@@ -6190,8 +6193,10 @@ function allChains() { return allInstalls().map(allChain); }
 function allKeep() {
   const days = new Set();
   for (const ch of allChains()) for (const it of ch) days.add(modalDayKey(it.f));
+  // Fin de l'axe : les jours posterieurs au dernier jour garde restent affiches jusqu'a la derniere mesure (meme regle que modalKeep).
+  let lastKept = ''; for (const d of days) if (d > lastKept) lastKept = d;
   const keep = [];
-  for (let i = 0; i < N; i++) if (days.has(modalDayKey(i))) keep.push(i);
+  for (let i = 0; i < N; i++) { const d = modalDayKey(i); if (days.has(d) || (lastKept && d > lastKept)) keep.push(i); }
   return keep.length ? keep : Array.from({ length: N }, (_, i) => i);
 }
 function allPxF() {
