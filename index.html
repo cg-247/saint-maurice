@@ -494,9 +494,9 @@ select{padding:2px 5px;font-size:11px;line-height:1.1;height:22px;
   <div id="topRight">
     <a id="link-mobile" href="mobile.html" title="Version pour cellulaire">📱 Mobile</a>
     &middot;
-    <span title="Version de la PWA install&eacute;e">v2.24.2</span>
+    <span title="Version de la PWA install&eacute;e">v2.24.3</span>
   </div>
-  <div id="generatedAt">Mise &agrave; jour&nbsp;: 2026-11-29 16:57</div>
+  <div id="generatedAt">Mise &agrave; jour&nbsp;: 2026-11-30 12:22</div>
 </div>
 <div id="modal-all">
   <div id="modal-all-card">
@@ -876,22 +876,26 @@ function drawTickLabel(cx, ts, x, y, baseFont) {
   cx.font = prevFont; cx.fillStyle = prevFill;
 }
 
-// Pour une serie [v0, null, null, v3, null] -> renvoie { eff: [v0,v0,v0,v3,v3], stale: [false,true,true,false,true] }.
-// Si une valeur est null sans valeur connue avant, eff[i] reste null et stale[i] reste false (rien a afficher).
-function computeLastKnown(arr) {
+const STALE_AFTER_MS = 3 * 60 * 60 * 1000;
+
+// Une valeur horaire reste fraiche jusqu'a 3 h apres sa mesure; les series sans timestamps
+// (apports journaliers) conservent le signal stale immediat pour afficher leur date.
+function computeLastKnown(arr, times) {
   if (!arr) return { eff: arr, stale: [] };
   const eff = new Array(arr.length);
   const stale = new Array(arr.length);
-  let last = null;
+  let last = null, lastTime = null;
   for (let i = 0; i < arr.length; i++) {
     const v = arr[i];
     if (v !== null && v !== undefined) {
       eff[i] = v;
       stale[i] = false;
       last = v;
+      lastTime = times ? times[i] : null;
     } else if (last !== null) {
       eff[i] = last;
-      stale[i] = true;
+      stale[i] = !times || !Number.isFinite(times[i]) || !Number.isFinite(lastTime)
+        || times[i] - lastTime > STALE_AFTER_MS;
     } else {
       eff[i] = null;
       stale[i] = false;
@@ -903,17 +907,18 @@ function computeLastKnown(arr) {
 // Construit la vue active a partir de ALL.byPeriode[key] + meta partages.
 function buildView(key) {
   const sub = ALL.byPeriode[key];
+  const timestamps = sub.timestamps;
+  const times = timestamps.map(ts => Date.parse(String(ts).replace(/^(\d{4})\/(\d{2})\/(\d{2})T/, '$1-$2-$3T')));
   // Pre-calcule pour chaque serie de chaque centrale et reservoir : valeur effective + flag stale.
   const centrales = sub.centrales.map(c => {
-    const d = computeLastKnown(c.debits);
-    const t = computeLastKnown(c.turbs);
-    const v = computeLastKnown(c.devs);
-    const m = computeLastKnown(c.mws);
+    const d = computeLastKnown(c.debits, times);
+    const t = computeLastKnown(c.turbs, times);
+    const v = computeLastKnown(c.devs, times);
+    const m = computeLastKnown(c.mws, times);
     // Apport : donnee JOURNALIERE (1 valeur/jour a 20:00 UTC = 16 h a Montreal) alors
     // que les autres series sont horaires. Sans report, la ligne n'apparaitrait qu'une
     // heure sur 24. Le report est legitime ici : la valeur decrit la journee entiere,
-    // pas un instant. Le flag stale (opacite 45 %) signale que ce n'est pas la mesure
-    // de l'heure affichee, comme pour un debit perime.
+    // pas un instant. Le flag stale sert a afficher la date de publication.
     const a = computeLastKnown(c.apports);
     return Object.assign({}, c, {
       debitsEff: d.eff, debitsStale: d.stale,
@@ -924,8 +929,8 @@ function buildView(key) {
     });
   });
   const reservoirs = (sub.reservoirs || []).map(r => {
-    const n = computeLastKnown(r.niveaux);
-    const v = computeLastKnown(r.devs);
+    const n = computeLastKnown(r.niveaux, times);
+    const v = computeLastKnown(r.devs, times);
     // Apport : meme traitement que les centrales (last-known + flag stale). Avant, les
     // valeurs manquantes etaient forcees a 0, ce qui affichait un faux zero ("aucun
     // apport") alors que la donnee journaliere n'etait simplement pas encore publiee.
@@ -2824,10 +2829,10 @@ function draw(i) {
 
   // ---- CENTRALES ----
   for (const c of D.centrales) {
-    const deb = c.debits[i];
+    const deb = c.debitsEff[i];
     // Ratio min/max historique pour la couleur
     let ratio = null;
-    if (deb !== null && c.minTotal !== null && c.maxTotal !== null && (c.maxTotal - c.minTotal) > 0) {
+    if (deb !== null && !c.debitsStale[i] && c.minTotal !== null && c.maxTotal !== null && (c.maxTotal - c.minTotal) > 0) {
       ratio = Math.round((deb - c.minTotal) / (c.maxTotal - c.minTotal) * 100);
     }
     const col = ratioColor(ratio);
@@ -3002,8 +3007,7 @@ function draw(i) {
       if (turbEff !== null || devEff !== null) {
         const grayCol = 'rgba(110,110,110,.95)';
         ctx.save();
-        const lineStale = (turbEff !== null && devEff !== null) ? (turbStale && devStale)
-                         : (turbEff !== null ? turbStale : devStale);
+        const lineStale = (turbEff !== null && turbStale) || (devEff !== null && devStale);
         if (lineStale) ctx.globalAlpha = 0.45;
         drawLeftSegments(ctx, [
           { icon: 'turbine-vert', size: fsIcon },
@@ -3481,7 +3485,7 @@ function draw(i) {
         // L'icone garde ses couleurs d'origine : c'est l'anneau qui porte l'alerte,
         // comme pour les rosaces de centrale. Teinter l'icone en plus serait redondant.
         ctx.save();
-        if (devEff === null) ctx.globalAlpha = 0.5;
+        if (devEff === null || devStale) ctx.globalAlpha = 0.5;
         ctx.drawImage(barrImR, bx, by, barrSzR, barrSzR);
         ctx.restore();
       }
