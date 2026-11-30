@@ -494,9 +494,9 @@ select{padding:2px 5px;font-size:11px;line-height:1.1;height:22px;
   <div id="topRight">
     <a id="link-mobile" href="mobile.html" title="Version pour cellulaire">📱 Mobile</a>
     &middot;
-    <span title="Version de la PWA install&eacute;e">v2.24.3</span>
+    <span title="Version de la PWA install&eacute;e">v2.24.4</span>
   </div>
-  <div id="generatedAt">Mise &agrave; jour&nbsp;: 2026-11-30 15:31</div>
+  <div id="generatedAt">Mise &agrave; jour&nbsp;: 2026-11-30 17:08</div>
 </div>
 <div id="modal-all">
   <div id="modal-all-card">
@@ -745,6 +745,7 @@ let frame = 0, playing = false, timer = null;
 let allOpen = false;   // modale « toutes les centrales » ouverte
 let allStart = null, allWin = { n: 0, N: 0, keep: [], start: 0 }, allScrollY = 0;
 let modalIdx = -1;     // index centrale dans la modale (-1 = ferme)
+let modalPower = false; // modale de production electrique
 let modalResIdx = -1;  // index reservoir dans la modale (-1 = ferme)
 let modalTurbIdx = -1; // index centrale dans la modale TURBINES (-1 = ferme)
 let modalNivResIdx = -1; // index reservoir dans la modale NIVEAU (-1 = ferme)
@@ -756,6 +757,7 @@ const infoCentBounds  = [];  // [{ x, y, r }] par centrale
 const infoResBounds   = [];  // [{ x, y, r }] par reservoir
 const mapToggleBounds    = [];  // [{ x0,y0,x1,y1 } | null] triangle toggle m3/s sur la carte (centrales)
 const mapToggleBoundsRes = [];  // idem pour les reservoirs
+const mwModalBounds       = []; // triangle de production electrique dans l'etiquette centrale
 const staBounds          = [];  // idem pour le triangle des stations meteo (null = inerte)
 const staLabelBounds     = [];  // boite de l'etiquette station depliee (clic = refermer)
 const staSparkBounds     = [];  // boite du sparkline d'une etiquette station (clic = modale)
@@ -1155,7 +1157,9 @@ async function maybeLoadPreviousMonth() {
       const shift = D.timestamps.length - nBefore;
       if (sparkEnd !== null) sparkEnd += shift;
       if (sparkLastI >= 0) sparkLastI += shift;
-      if (modalStart !== null && modalIdx >= 0 && modalWin.N) modalStart += modalKeep(modalC()).length - modalWin.N;
+      if (modalStart !== null && modalIdx >= 0 && modalWin.N) {
+        modalStart += modalPower ? shift : modalKeep(modalC()).length - modalWin.N;
+      }
       if (allStart !== null && allOpen && allWin.N) allStart += allKeep().length - allWin.N;
       if (currentTs) {
         const newIdx = D.timestamps.indexOf(currentTs);
@@ -2916,6 +2920,7 @@ function draw(i) {
     const expanded = isExpanded(c);
     const lhEff = lhFullC;
     const alpha  = labelAlpha[c.id] !== undefined ? labelAlpha[c.id] : (expanded ? 1 : 0);
+    mwModalBounds[ciIdx] = null;
     if (alpha <= 0) continue;  // saute le rendu etiquette si completement cachee
 
     // Alpha fondu : applique sur toute l'etiquette + pointille + pastille.
@@ -3034,9 +3039,18 @@ function draw(i) {
         }
         ctx.save();
         if (c.mwsStale[i]) ctx.globalAlpha = 0.45;
-        drawLeftSegments(ctx, segs, leftX, ly + lhT*0.3604, fontMw);
+        const mwRowY = ly + lhT*0.3604;
+        const mwEndX = drawLeftSegments(ctx, segs, leftX, mwRowY, fontMw);
+        ctx.font = fontMw;
+        ctx.fillStyle = '#5a7a9a';
+        const mwArrow = ' ▸', mwArrowW = ctx.measureText(mwArrow).width;
+        ctx.fillText(mwArrow, mwEndX, mwRowY);
+        mwModalBounds[ciIdx] = {
+          x0: (mwEndX - 2*sx) / sx, x1: (mwEndX + mwArrowW + 2*sx) / sx,
+          y0: (mwRowY - fsMw * 0.8) / sx, y1: (mwRowY + fsMw * 0.8) / sx
+        };
         ctx.restore();
-      }
+      } else mwModalBounds[ciIdx] = null;
 
       // Ligne 3b : INDICATEUR turbine compact = 1 icone (du type) remplie selon la
       // charge globale + "k/N" (groupes en fonction / total). Le detail des N turbines
@@ -4077,6 +4091,13 @@ function hitTestTurbineIcon(xImg, yImg) {
   }
   return -1;
 }
+function hitTestMwArrow(xImg, yImg) {
+  for (let k = 0; k < mwModalBounds.length; k++) {
+    const b = mwModalBounds[k];
+    if (b && isExpanded(D.centrales[k]) && xImg >= b.x0 && xImg <= b.x1 && yImg >= b.y0 && yImg <= b.y1) return k;
+  }
+  return -1;
+}
 // Zone cliquable pour fermer l'etiquette : toute la zone du header (nom).
 function hitTestLabelHeader(xImg, yImg) {
   const lh = labelHBase();
@@ -4282,6 +4303,7 @@ hoverLayer.addEventListener('mousemove', (ev)=>{
   else if (hitTestMapToggleRes(x, y) !== -1)       { cursor = 'pointer'; }
   else if (hitTestLabelHeader(x, y) !== -1)        { cursor = 'pointer'; }
   else if (hitTestReservoirHeader(x, y) !== -1)    { cursor = 'pointer'; }
+  else if (hitTestMwArrow(x, y) !== -1)            { cursor = 'pointer'; }
   else if (hitTestTurbineIcon(x, y) !== -1)      { cursor = 'pointer'; }
   else if (hitTestReservoirNiveauArrow(x, y) !== -1) { cursor = 'pointer'; }
   else {
@@ -4444,6 +4466,8 @@ hoverLayer.addEventListener('click', (ev)=>{
     setLabelState(D.reservoirs[kRes], 'hidden');
     return;
   }
+  const kMw = hitTestMwArrow(x, y);
+  if (kMw !== -1) { openPowerModal(kMw); return; }
   // Priorite 3 : clic sur l'indicateur turbine d'une centrale etendue -> modal turbines.
   const kTurb = hitTestTurbineIcon(x, y);
   if (kTurb !== -1) { openTurbineModal(kTurb); return; }
@@ -4717,6 +4741,7 @@ function drawRainPanel(cx, pl, geo, ap) {
 // donc une meme date est a la meme abscisse partout. Molette ou glisser = defilement ; les donnees
 // couvrent toute la vue (Jour : tout ; Heure : mois charges). Semaine/Mois : tout tient, pas de defilement.
 function modalPxDay(c) {   // px par jour : la fenetre montre 15 jours (donnees peu compressees) ; defilement pour le reste
+  if (modalPower) return Math.max(40, (modalCv.clientWidth - 60 - 20) / 15);
   return Math.max(40, (modalCv.clientWidth - 60 - 78) / (variationMode === 'jour' ? 30 : 15));   // somme par jour : 30 jours ; par manoeuvre : 15 jours (colonnes plus larges)
 }
 let modalStart = null;                   // frame de gauche de la fenetre (null = suit le curseur a l'ouverture)
@@ -4828,6 +4853,7 @@ function yRef30(c0, last) {
 
 function drawBigChart() {
   if (modalIdx < 0) return;
+  if (modalPower) { drawPowerChart(); return; }
   const c0 = modalC();
   const scrollable = N > 2;
   if (!scrollable) { modalWin = { scrollable: false, start: 0, n: N }; modalWinC = null; drawBigChartCore(); return; }
@@ -4870,6 +4896,156 @@ function drawBigChart() {
   modalCtx.fillStyle = 'rgba(150,150,160,.28)'; modalCtx.fillRect(padL, h - 9, innerW, 8);
   modalCtx.fillStyle = 'rgba(80,80,100,.75)';   modalCtx.fillRect(thumbX, h - 9, thumbW, 8);
 }
+function drawPowerChart() {
+  if (!modalPower || modalIdx < 0) return;
+  const c = D.centrales[modalIdx], values = c.mws || [];
+  const w = modalCv.width = modalCv.clientWidth, h = modalCv.height = modalCv.clientHeight;
+  if (!w || !h) return;
+  const pad = { l: 60, r: 20, t: 32, b: 42 };
+  const innerW = w - pad.l - pad.r;
+  const pxDay = modalPxDay(c), pxFrame = pxDay / 24;
+  const windowSize = Math.max(1, Math.min(N, Math.round(innerW / pxFrame)));
+  if (modalStart === null) modalStart = Math.max(0, Math.min(N - windowSize, frame - windowSize + 1));
+  modalStart = Math.max(0, Math.min(N - windowSize, Math.round(modalStart)));
+  const start = modalStart, end = start + windowSize, xSpan = windowSize;
+  modalWin = { scrollable: N > windowSize, start, n: windowSize, N, keep: null };
+  const cx = modalCtx, xOf = i => pad.l + ((i - start) / xSpan) * innerW;
+  const dailyPeaks = [];
+  for (let dayStart = start; dayStart < end;) {
+    const day = modalDayKey(dayStart);
+    let visibleEnd = dayStart + 1;
+    while (visibleEnd < end && modalDayKey(visibleEnd) === day) visibleEnd++;
+    let fullStart = dayStart, fullEnd = visibleEnd;
+    while (fullStart > 0 && modalDayKey(fullStart - 1) === day) fullStart--;
+    while (fullEnd < N && modalDayKey(fullEnd) === day) fullEnd++;
+    let peakIndex = -1, peakValue = -Infinity;
+    for (let i = fullStart; i < fullEnd; i++) {
+      if (values[i] != null && values[i] > peakValue) { peakValue = values[i]; peakIndex = i; }
+    }
+    if (peakIndex >= start && peakIndex < end) {
+      dailyPeaks.push({ index: peakIndex, value: peakValue, x: xOf(peakIndex), label: String(Math.round(peakValue)) });
+    }
+    dayStart = visibleEnd;
+  }
+  cx.font = 'bold 12px "Segoe UI",Arial';
+  const labelLaneEnds = [];
+  for (const peak of dailyPeaks) {
+    const halfWidth = cx.measureText(peak.label).width / 2 + 4;
+    const minX = pad.l + halfWidth, maxX = pad.l + innerW - halfWidth;
+    peak.labelX = minX <= maxX ? Math.max(minX, Math.min(maxX, peak.x)) : pad.l + innerW / 2;
+    const left = peak.labelX - halfWidth;
+    let lane = 0;
+    while (lane < labelLaneEnds.length && left <= labelLaneEnds[lane]) lane++;
+    peak.lane = lane;
+    labelLaneEnds[lane] = peak.labelX + halfWidth;
+  }
+  const labelLaneCount = labelLaneEnds.length;
+  pad.t += labelLaneCount * 16;
+  const innerH = h - pad.t - pad.b;
+  let maxValue = 0;
+  for (let i = start; i < end; i++) if (values[i] != null) maxValue = Math.max(maxValue, values[i]);
+  const capacity = c.cap_mw > 0 ? c.cap_mw : null;
+  const scaleValue = Math.max(maxValue, capacity || 0, 1);
+  const rawStep = Math.max(scaleValue * 1.08 / 5, 1);
+  const magnitude = Math.pow(10, Math.floor(Math.log10(rawStep)));
+  const normalized = rawStep / magnitude;
+  const step = (normalized <= 1 ? 1 : normalized <= 2 ? 2 : normalized <= 5 ? 5 : 10) * magnitude;
+  const extendsCapacity = capacity !== null && maxValue > capacity;
+  const yMax = capacity !== null && !extendsCapacity
+    ? capacity
+    : Math.max(step, Math.ceil(scaleValue * 1.08 / step) * step);
+  const yOf = value => pad.t + innerH * (1 - value / yMax);
+  cx.clearRect(0, 0, w, h);
+  cx.strokeStyle = '#e3e6ef'; cx.lineWidth = 1; cx.fillStyle = '#666';
+  cx.font = '11px "Segoe UI",Arial'; cx.textAlign = 'right'; cx.textBaseline = 'middle';
+  const ticks = [];
+  for (let value = 0; value < yMax; value += step) ticks.push(value);
+  if (!ticks.length || Math.abs(ticks[ticks.length - 1] - yMax) > 0.001) ticks.push(yMax);
+  for (const value of ticks) {
+    const y = yOf(value);
+    cx.beginPath(); cx.moveTo(pad.l, y); cx.lineTo(pad.l + innerW, y); cx.stroke();
+    cx.fillText(Math.round(value).toLocaleString('fr-CA') + ' MW', pad.l - 6, y);
+  }
+  if (extendsCapacity) {
+    const yCapacity = yOf(capacity);
+    const capacityLabel = 'Capacité installée : ' + Math.round(capacity).toLocaleString('fr-CA') + ' MW';
+    cx.save(); cx.beginPath(); cx.rect(pad.l, pad.t, innerW, innerH); cx.clip();
+    cx.strokeStyle = '#1d5e8c'; cx.lineWidth = 1.5; cx.setLineDash([6, 4]);
+    cx.beginPath(); cx.moveTo(pad.l, yCapacity); cx.lineTo(pad.l + innerW, yCapacity); cx.stroke();
+    cx.setLineDash([]);
+    cx.font = 'bold 11px "Segoe UI",Arial'; cx.textAlign = 'right'; cx.textBaseline = 'bottom';
+    cx.strokeStyle = '#fff'; cx.lineWidth = 3; cx.strokeText(capacityLabel, pad.l + innerW - 4, yCapacity - 3);
+    cx.fillStyle = '#1d5e8c'; cx.fillText(capacityLabel, pad.l + innerW - 4, yCapacity - 3);
+    cx.restore();
+  }
+  cx.fillStyle = '#666'; cx.textBaseline = 'top';
+  const topDateY = labelLaneCount
+    ? pad.t - 36 - (labelLaneCount - 1) * 16
+    : pad.t - 20;
+  for (let i = start; i < end; i++) {
+    const day = modalDayKey(i);
+    if (i > start && day === modalDayKey(i - 1)) continue;
+    const x = xOf(i);
+    cx.strokeStyle = '#d5dce6'; cx.setLineDash([3, 3]);
+    cx.beginPath(); cx.moveTo(x, pad.t - 24); cx.lineTo(x, h - pad.b); cx.stroke(); cx.setLineDash([]);
+    const date = new Date(day + 'T12:00:00Z');
+    const pxPerDay = 24 * innerW / xSpan;
+    const label = pxPerDay >= 100
+      ? date.toLocaleDateString('fr-CA', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' })
+      : (pxPerDay >= 60 || date.getUTCDate() === 1 || i === start)
+        ? date.toLocaleDateString('fr-CA', { day: 'numeric', month: 'short', timeZone: 'UTC' })
+        : String(date.getUTCDate());
+    let dayEnd = i + 1;
+    while (dayEnd < end && modalDayKey(dayEnd) === day) dayEnd++;
+    const xCenter = pad.l + (((i - start) + (dayEnd - start)) / 2 / xSpan) * innerW;
+    cx.textAlign = 'center'; cx.fillStyle = '#1b2630'; cx.font = 'bold 12px "Segoe UI",Arial';
+    cx.fillText(label, xCenter, h - pad.b + 6);
+    cx.fillText(label, xCenter, topDateY);
+  }
+
+  cx.save(); cx.beginPath(); cx.rect(pad.l, pad.t, innerW, innerH); cx.clip();
+  cx.beginPath(); cx.strokeStyle = '#e39a00'; cx.lineWidth = 2.6;
+  let started = false;
+  for (let i = start; i < end; i++) {
+    const value = values[i];
+    if (value == null) { started = false; continue; }
+    if (started) cx.lineTo(xOf(i), yOf(value));
+    else { cx.moveTo(xOf(i), yOf(value)); started = true; }
+  }
+  cx.stroke();
+  for (const peak of dailyPeaks) {
+    peak.y = yOf(peak.value);
+    cx.fillStyle = '#e39a00'; cx.beginPath(); cx.arc(peak.x, peak.y, 3, 0, 2 * Math.PI); cx.fill();
+  }
+  if (frame >= start && frame < end) {
+    const x = xOf(frame);
+    cx.strokeStyle = 'rgba(200,40,40,.85)'; cx.lineWidth = 1.5;
+    cx.beginPath(); cx.moveTo(x, pad.t); cx.lineTo(x, pad.t + innerH); cx.stroke();
+  }
+  cx.restore();
+  cx.font = 'bold 12px "Segoe UI",Arial'; cx.textAlign = 'center'; cx.textBaseline = 'bottom';
+  for (const peak of dailyPeaks) {
+    const labelY = peak.y - 5 - peak.lane * 16;
+    if (Math.abs(peak.labelX - peak.x) > 1) {
+      cx.strokeStyle = 'rgba(34,34,34,.45)'; cx.lineWidth = 1;
+      cx.beginPath(); cx.moveTo(peak.x, peak.y - 4); cx.lineTo(peak.labelX, labelY + 2); cx.stroke();
+    }
+    cx.strokeStyle = '#fff'; cx.lineWidth = 3; cx.strokeText(peak.label, peak.labelX, labelY);
+    cx.fillStyle = '#222'; cx.fillText(peak.label, peak.labelX, labelY);
+  }
+  if (modalWin.scrollable) {
+    const thumbW = Math.max(24, innerW * windowSize / N);
+    const thumbX = pad.l + (innerW - thumbW) * (N > windowSize ? start / (N - windowSize) : 0);
+    cx.fillStyle = 'rgba(150,150,160,.28)'; cx.fillRect(pad.l, h - 9, innerW, 8);
+    cx.fillStyle = 'rgba(80,80,100,.75)'; cx.fillRect(thumbX, h - 9, thumbW, 8);
+  }
+  const stats = computeStats(values);
+  modalStats.textContent =
+    'Courant : ' + fmtInt(values[frame]) + ' MW · ' +
+    'Min : ' + fmtInt(stats.min) + ' · ' +
+    'Moy : ' + fmtInt(stats.avg) + ' · ' +
+    'Max : ' + fmtInt(stats.max);
+}
 function modalScrollBy(frames) {
   if (modalIdx < 0 || !modalWin.scrollable) return;
   modalStart = (modalStart === null ? modalWin.start : modalStart) + frames;
@@ -4903,7 +5079,7 @@ modalCv.addEventListener('mousedown', (ev) => {
   if (ev.button !== 0 || modalIdx < 0 || !modalWin.scrollable) return;
   const rr = modalCv.getBoundingClientRect(), yy = (ev.clientY - rr.top) * (modalCv.height / rr.height);
   if (yy >= modalCv.height - 16) {                      // barre de position : clic = saut, glisser = defilement
-    const hasAp = !!(modalC().apports && modalC().maxApport);
+    const hasAp = !modalPower && !!(modalC().apports && modalC().maxApport);
     const iw = modalCv.width - 60 - (hasAp ? 78 : 20), Nn = modalWin.N;
     const toStart = cx => ((cx - rr.left) * (modalCv.width / rr.width) - 60) / iw * Nn - modalWin.n / 2;
     modalStart = toStart(ev.clientX); drawBigChart();
@@ -5263,6 +5439,7 @@ function drawBigChartCore() {
 
 function openModal(k) {
   modalIsRes = false;
+  modalPower = false;
   modalIdx = k; modalStart = null; modal.classList.add('varOn');
   modalMinSel.value = '50'; modalKeepCache.key = '';      // le filtre revient a 50 m3/s a chaque ouverture
   modalTurbIdx = -1; modalResIdx = -1; modalNivResIdx = -1;
@@ -5279,6 +5456,19 @@ function openModal(k) {
   modal.classList.add('open');
   // Laisse le navigateur appliquer les dimensions avant de mesurer canvas
   requestAnimationFrame(drawBigChart);
+}
+function openPowerModal(k) {
+  modalIsRes = false; modalPower = true;
+  modalIdx = k; modalStart = null; modalWin = { scrollable: false, start: 0, n: 0 };
+  modal.classList.remove('varOn');
+  modalMinSel.value = '50'; modalKeepCache.key = '';
+  modalTurbIdx = -1; modalResIdx = -1; modalNivResIdx = -1;
+  modalNote.innerHTML = ''; modalTable.innerHTML = '';
+  modalHits = { top: 0, bot: 0, list: [] };
+  modalTip.style.display = 'none';
+  modalTitle.textContent = D.centrales[k].nom + ' — production électrique';
+  modal.classList.add('open');
+  requestAnimationFrame(drawPowerChart);
 }
 // ===== MODALE INFO CEHQ (centrales et reservoirs) =====
 function buildCehqTable(src) {
@@ -5439,6 +5629,7 @@ function closeInfoModal() {
 function closeModal() {
   modal.classList.remove('open');
   setModalLegend([]);
+  modalPower = false;
   modalIsRes = false;
   modalIdx = -1; modal.classList.remove('varOn');
   modalResIdx = -1;
@@ -6544,10 +6735,10 @@ modalCv.addEventListener('click', (ev)=>{
   const t = (xPix - pad.l) / innerW;
   let f = Math.max(0, Math.min(N - 1, Math.round(t * (N - 1))));
   if (modalIdx >= 0 && modalWin.scrollable) {
-    const hasAp = !!(modalC().apports && modalC().maxApport);
+    const hasAp = !modalPower && !!(modalC().apports && modalC().maxApport);
     const iw = modalCv.width - 60 - (hasAp ? 78 : 20);
     const kk = Math.max(0, Math.min(modalWin.N - 1, modalWin.start + Math.floor(((xPix - 60) / iw) * modalWin.n)));
-    f = modalWin.keep[kk];
+    f = modalPower ? kk : modalWin.keep[kk];
   }
   if (modalSuppressClick) { modalSuppressClick = false; return; }
   stop(); go(f);
