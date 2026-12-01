@@ -174,7 +174,7 @@ body{background:#1a1a2e;display:flex;flex-direction:column;align-items:center;ju
 #modal-close{position:absolute;top:8px;right:12px;background:transparent;border:none;
              font-size:24px;color:#666;cursor:pointer;line-height:1;padding:4px 10px}
 #modal-close:hover{color:#000}
-/* Etiquette « Debits » a cote de la puissance totale (sparkline de toutes les centrales ; clic = modale comparative) */
+/* Commande Production et sparkline Debits a cote de la puissance totale */
 #titlebox{z-index:6}
 #totRow{display:flex;justify-content:center;align-items:center;gap:0;margin-top:2px}
 #titlebox #totRow #mwTotal{margin-top:0}
@@ -187,7 +187,17 @@ body{background:#1a1a2e;display:flex;flex-direction:column;align-items:center;ju
 #debitAll.open .tri{color:#1a1a2e}
 #debitCard{display:none;position:absolute;top:100%;right:0;margin-top:2px;z-index:5;background:#fff;border:1px solid rgba(80,80,80,.6);padding:.3em .45em .35em}
 #debitAll.open #debitCard{display:block}
-#debitCard canvas{display:block;width:9em;height:2.4em;cursor:pointer}
+#debitCard #riverCardTitle{margin:0 0 .3em;padding:0 0 .15em 0}
+#debitCard #riverCardTitle .nm{font-size:1em;color:#111;white-space:nowrap}
+#powerAllLine{display:flex;align-items:center;gap:3px;color:#555;font:700 17px "Segoe UI",Arial,sans-serif;white-space:nowrap}
+#powerAllLine img{flex:none;vertical-align:middle}
+#powerAllSummary{white-space:nowrap}
+#powerAllSummary .power-all-unit{font-weight:400}
+#powerAllTrigger{display:inline-flex;align-items:center;justify-content:center;flex:none;border:0;margin:0;padding:0 2px;background:transparent;color:#5a7a9a;font:700 17px "Segoe UI",Arial,sans-serif;line-height:1;cursor:pointer}
+#powerAllTrigger:hover{color:#1a1a2e}
+#powerAllTrigger:focus-visible{outline:2px solid #5a7a9a;outline-offset:1px}
+#powerAllLine.stale{opacity:.45}
+#debitCard canvas{display:block;width:100%;height:45px;margin-top:.2em;cursor:pointer}
 #modal-all{position:fixed;inset:0;background:rgba(10,10,20,.78);z-index:100;display:none;align-items:center;justify-content:center;backdrop-filter:blur(2px)}
 #modal-all.open{display:flex}
 #modal-all-card{position:relative;background:#fff;border-radius:8px;padding:18px 22px 16px;width:min(99vw, 2600px);height:min(96vh, 1000px);
@@ -215,6 +225,16 @@ body{background:#1a1a2e;display:flex;flex-direction:column;align-items:center;ju
 #modal-all-note b{font-weight:700;font-style:italic}
 #modal-all-close{position:absolute;top:8px;right:12px;z-index:2;background:transparent;border:none;font-size:24px;color:#666;cursor:pointer;line-height:1;padding:4px 10px}   /* z-index : le titre (position:relative, pour centrer la date) recouvrait le bouton et captait une partie des clics */
 #modal-all-close:hover{color:#000}
+#modal-power-all{position:fixed;inset:0;background:rgba(10,10,20,.78);z-index:100;display:none;align-items:center;justify-content:center;backdrop-filter:blur(2px)}
+#modal-power-all.open{display:flex}
+#modal-power-all-card{position:relative;background:#fff;border-radius:8px;padding:18px 22px 16px;width:min(99vw,2600px);height:min(96vh,1000px);box-shadow:0 10px 40px rgba(0,0,0,.55);display:flex;flex-direction:column}
+#modal-power-all-title{position:relative;font-size:20px;font-weight:700;color:#1a1a2e;margin-bottom:4px;flex:0 0 auto}
+#modal-power-all-date{position:absolute;left:50%;top:0;transform:translateX(-50%);white-space:nowrap}
+#modal-power-all-stats{font-size:15px;color:#333;margin-bottom:8px;flex:0 0 auto}
+#modal-power-all-canvas{flex:1 1 0;min-height:120px;display:block;width:100%;cursor:crosshair;touch-action:none}
+#modal-power-all-note{font-size:11px;font-style:italic;color:#6a7280;margin-top:6px;line-height:1.3;flex:0 0 auto;padding-left:60px}
+#modal-power-all-close{position:absolute;top:8px;right:12px;z-index:2;background:transparent;border:none;font-size:24px;color:#666;cursor:pointer;line-height:1;padding:4px 10px}
+#modal-power-all-close:hover{color:#000}
 #modal-info{position:fixed;inset:0;background:rgba(10,10,20,.78);z-index:101;
             display:none;align-items:center;justify-content:center;backdrop-filter:blur(2px)}
 #modal-info.open{display:flex}
@@ -481,7 +501,7 @@ select{padding:2px 5px;font-size:11px;line-height:1.1;height:22px;
     <div id="ts">&#8212;</div>
     <div id="totRow">
       <div id="mwTotal"></div>
-      <div id="debitAll" title="D&eacute;bit total de chaque centrale &mdash; cliquer pour comparer d&eacute;bits et variations de toutes les installations"><span class="tri" id="debitTri">&#9662;</span><div id="debitCard"><div class="hd"><span class="nm">Saint-Maurice</span><span class="tri" id="debitTri2">&#9652;</span></div><canvas id="totSpark" title="Ouvrir la comparaison de toutes les installations"></canvas></div></div>
+      <div id="debitAll" title="Production et d&eacute;bit total des centrales du Saint-Maurice"><span class="tri" id="debitTri">&#9662;</span><div id="debitCard"><div class="hd" id="riverCardTitle"><span class="nm">Saint-Maurice</span><span class="tri" id="debitTri2">&#9652;</span></div><div id="powerAllLine"><img src="assets/icons/eclair.png" alt=""><span id="powerAllSummary"></span><button id="powerAllTrigger" type="button" title="Ouvrir la production de toutes les centrales" aria-label="Ouvrir la production de toutes les centrales">&#9656;</button></div><canvas id="totSpark" title="Ouvrir la comparaison des d&eacute;bits de toutes les installations"></canvas></div></div>
     </div>
   </div>
   <div id="riverSummary"></div>
@@ -494,9 +514,9 @@ select{padding:2px 5px;font-size:11px;line-height:1.1;height:22px;
   <div id="topRight">
     <a id="link-mobile" href="mobile.html" title="Version pour cellulaire">📱 Mobile</a>
     &middot;
-    <span title="Version de la PWA install&eacute;e">v2.24.4</span>
+    <span title="Version de la PWA install&eacute;e">v2.24.5</span>
   </div>
-  <div id="generatedAt">Mise &agrave; jour&nbsp;: 2026-11-30 17:53</div>
+  <div id="generatedAt">Mise &agrave; jour&nbsp;: 2026-12-01 12:18</div>
 </div>
 <div id="modal-all">
   <div id="modal-all-card">
@@ -518,6 +538,15 @@ select{padding:2px 5px;font-size:11px;line-height:1.1;height:22px;
     <div id="modal-all-legend"></div>
     <canvas id="modal-all-canvas"></canvas>
     <div id="modal-all-note"></div>
+  </div>
+</div>
+<div id="modal-power-all">
+  <div id="modal-power-all-card">
+    <button id="modal-power-all-close" type="button" aria-label="Fermer">&times;</button>
+    <div id="modal-power-all-title">Production &eacute;lectrique (nord &rarr; sud)<span id="modal-power-all-date"></span></div>
+    <div id="modal-power-all-stats"></div>
+    <canvas id="modal-power-all-canvas"></canvas>
+    <div id="modal-power-all-note">Puissance horaire r&eacute;elle par centrale ; les capacit&eacute;s install&eacute;es sont indiqu&eacute;es lorsque la production les d&eacute;passe.</div>
   </div>
 </div>
 <div id="modal">
@@ -744,6 +773,7 @@ let N = 0;        // nombre de frames de la vue active
 let frame = 0, playing = false, timer = null;
 let allOpen = false;   // modale « toutes les centrales » ouverte
 let allStart = null, allWin = { n: 0, N: 0, keep: [], start: 0 }, allScrollY = 0;
+let powerAllOpen = false, powerAllStart = null, powerAllWin = { start: 0, n: 0, N: 0 }, powerAllScrollY = 0;
 let modalIdx = -1;     // index centrale dans la modale (-1 = ferme)
 let modalPower = false; // modale de production electrique
 let modalResIdx = -1;  // index reservoir dans la modale (-1 = ferme)
@@ -1157,6 +1187,7 @@ async function maybeLoadPreviousMonth() {
       const shift = D.timestamps.length - nBefore;
       if (sparkEnd !== null) sparkEnd += shift;
       if (sparkLastI >= 0) sparkLastI += shift;
+      if (powerAllStart !== null && powerAllOpen && powerAllWin.N) powerAllStart += shift;
       if (modalStart !== null && modalIdx >= 0 && modalWin.N) {
         modalStart += modalPower ? shift : modalKeep(modalC()).length - modalWin.N;
       }
@@ -2498,12 +2529,15 @@ function turbineAggregate(c, turb) {
 function draw(i) {
   const sx = cv.width  / img.naturalWidth;
   const sy = cv.height / img.naturalHeight;
+  const raster = rasterScale();
+  const canvasCssPx = (minPx, imagePx) => Math.max(minPx, Math.round(imagePx * sx)) / raster;
   // Echelle pour les elements DOM (titre, date, lien "Mobile", habillage, selecteurs).
   // Distincte de sx : depuis le surechantillonnage du canvas, sx est exprime en pixels
   // de BACKING STORE (multiplie par devicePixelRatio et par le zoom pinch), ce qui est
   // voulu pour le tracé mais faux pour du DOM, qui raisonne en pixels CSS. On repart
   // donc de la taille AFFICHEE de l'image.
   const sxCss = img.offsetWidth / img.naturalWidth;
+  const syCss = img.offsetHeight / img.naturalHeight;
   ctx.clearRect(0,0,cv.width,cv.height);
   // Calque de fond : regroupements de pluie (voir drawZonesMeteo). Dessine ici,
   // avant la legende et les ouvrages, pour rester SOUS tout le reste.
@@ -2575,7 +2609,31 @@ function draw(i) {
     const mwTotEl = document.getElementById('mwTotal');
     if (mwTotEl) mwTotEl.style.fontSize = Math.round(lgFsCss * 1.28) + 'px';
     const debAllEl = document.getElementById('debitAll');
-    if (debAllEl) { debAllEl.style.fontSize = Math.round(lgFsCss * 1.28) + 'px'; document.querySelectorAll('#debitAll .tri').forEach(t => { t.style.fontSize = Math.max(18, Math.round(28 * sxCss)) + 'px'; }); }
+    if (debAllEl) { debAllEl.style.fontSize = Math.round(lgFsCss * 1.28) + 'px'; document.querySelectorAll('#debitAll .tri').forEach(t => { t.style.fontSize = canvasCssPx(18, 28) + 'px'; }); }
+    const riverCard = document.getElementById('debitCard');
+    if (riverCard) {
+      riverCard.style.width = (Math.max(D.labelW, 220) * sxCss) + 'px';
+      riverCard.style.padding = Math.max(5, Math.round(8 * sxCss)) + 'px';
+    }
+    const riverCardTitle = document.querySelector('#riverCardTitle .nm');
+    if (riverCardTitle) riverCardTitle.style.font = 'bold ' + canvasCssPx(11, 17) + 'px "Segoe UI",Arial,sans-serif';
+    const powerAllLine = document.getElementById('powerAllLine');
+    if (powerAllLine) powerAllLine.style.fontSize = canvasCssPx(10, 17) + 'px';
+    const powerAllTrigger = document.getElementById('powerAllTrigger');
+    if (powerAllTrigger) powerAllTrigger.style.fontSize = canvasCssPx(10, 17) + 'px';
+    const powerAllUnit = document.querySelector('#powerAllSummary .power-all-unit');
+    if (powerAllUnit) {
+      const mwFontPx = Math.max(10, Math.round(17 * sx));
+      powerAllUnit.style.fontSize = Math.max(8, Math.round(mwFontPx / 2)) / raster + 'px';
+    }
+    const powerAllIcon = powerAllLine && powerAllLine.querySelector('img');
+    if (powerAllIcon) {
+      const powerIconSize = canvasCssPx(12, 30);
+      powerAllIcon.style.width = powerIconSize + 'px';
+      powerAllIcon.style.height = powerIconSize + 'px';
+    }
+    const riverDebitSpark = document.getElementById('totSpark');
+    if (riverDebitSpark) riverDebitSpark.style.height = (45 * syCss) + 'px';
     // Bloc haut-droite ("Mobile · v2.x.x") : restait en clamp(...vw...), donc il
     // grossissait avec la fenetre au lieu de suivre l'image. Meme ratio que le
     // disclaimer, dont il partageait la regle CSS (0.95vw).
@@ -3830,7 +3888,10 @@ function resize() {
 // valeur sommee est perimee.
 function renderMwTotal(i) {
   const el = document.getElementById('mwTotal');
-  if (!el) return;
+  const powerLine = document.getElementById('powerAllLine');
+  const powerTrigger = document.getElementById('powerAllTrigger');
+  const powerSummary = document.getElementById('powerAllSummary');
+  if (!el || !powerLine || !powerTrigger || !powerSummary) return;
   let sum = 0, cap = 0, any = false, stale = false;
   D.centrales.forEach(c => {
     if (c.cap_mw) cap += c.cap_mw;
@@ -3840,9 +3901,13 @@ function renderMwTotal(i) {
       if (c.mwsStale[i]) stale = true;
     }
   });
-  if (!any) { el.innerHTML = ''; return; }
+  if (!any) { el.innerHTML = ''; powerLine.style.display = 'none'; return; }
   const s = Math.round(sum);
   el.classList.toggle('stale', stale);
+  powerLine.style.display = 'flex';
+  powerLine.classList.toggle('stale', stale);
+  powerSummary.innerHTML = s.toLocaleString('fr-CA') + ' <small class="power-all-unit">MW</small>' +
+    (cap ? ' (' + Math.round(sum / cap * 100) + ' %)' : '');
   el.innerHTML = '<img src="assets/icons/eclair.png" alt="">' +
     s.toLocaleString('fr-CA') + ' MW' +
     (cap ? ' / ' + cap.toLocaleString('fr-CA') + ' MW install&eacute;s (' +
@@ -3871,6 +3936,7 @@ function go(i) {
   renderMwTotal(frame);
   drawTotalSpark();
   if (allOpen) drawAll();
+  if (powerAllOpen) drawPowerAll();
   draw(frame);
   // Bandeau resume general de la riviere (4 vues, change avec la frame).
   // Pas d'en-tete : la date est deja visible dans la barre de controle et le
@@ -6278,6 +6344,221 @@ function drawTotalSpark() {
   cx.beginPath(); cx.moveTo(X(frame), 0); cx.lineTo(X(frame), h); cx.stroke();
 }
 
+const powerAllModalEl = document.getElementById('modal-power-all');
+const powerAllCv = document.getElementById('modal-power-all-canvas');
+const powerAllCtx = powerAllCv.getContext('2d');
+const powerAllDateEl = document.getElementById('modal-power-all-date');
+const powerAllStatsEl = document.getElementById('modal-power-all-stats');
+const POWER_ALL_PADL = 74, POWER_ALL_PADR = 20, POWER_ALL_HEAD = 32, POWER_ALL_BAR = 14, POWER_ALL_DATE_BOTTOM = 24, POWER_ALL_ROW = 96;
+let powerAllDrag = null;
+function powerAllScrollBy(frames) {
+  if (!powerAllOpen || !powerAllWin.N) return;
+  powerAllStart = (powerAllStart === null ? powerAllWin.start : powerAllStart) + frames;
+  drawPowerAll();
+  if (D.periode === 'horaire' && powerAllStart < powerAllWin.n) {
+    maybeLoadPreviousMonth().then(() => { if (powerAllOpen) drawPowerAll(); });
+  }
+}
+function openPowerAll() {
+  powerAllOpen = true; powerAllStart = null; powerAllScrollY = 0;
+  powerAllModalEl.classList.add('open');
+  requestAnimationFrame(drawPowerAll);
+}
+function closePowerAll() {
+  powerAllOpen = false; powerAllModalEl.classList.remove('open');
+  powerAllDrag = null;
+}
+function drawPowerAll() {
+  if (!powerAllOpen) return;
+  const w = powerAllCv.width = powerAllCv.clientWidth;
+  const h = powerAllCv.height = powerAllCv.clientHeight;
+  const cx = powerAllCtx;
+  if (!w || !h) return;
+  cx.clearRect(0, 0, w, h);
+  const ts = String(D.timestamps[frame] || '');
+  const date = new Date(ts.slice(0, 10) + 'T12:00:00Z');
+  powerAllDateEl.textContent = isNaN(date.getTime()) ? '' :
+    date.toLocaleDateString('fr-CA', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' }) +
+    (D.periode === 'horaire' && ts.length >= 13 ? ' · ' + ts.slice(11, 13) + ' h' : '');
+  const cs = D.centrales.slice().reverse();
+  if (N < 2 || !cs.length) {
+    cx.fillStyle = '#666'; cx.font = '15px "Segoe UI",Arial'; cx.textAlign = 'center'; cx.textBaseline = 'middle';
+    cx.fillText('Pas assez de données pour afficher la production.', w / 2, h / 2);
+    powerAllWin = { start: 0, n: 0, N }; return;
+  }
+  const innerW = w - POWER_ALL_PADL - POWER_ALL_PADR;
+  const pxDay = Math.max(40, innerW / 15), pxFrame = pxDay / 24;
+  const windowSize = Math.max(1, Math.min(N, Math.round(innerW / pxFrame)));
+  if (powerAllStart === null) powerAllStart = Math.max(0, Math.min(N - windowSize, frame - windowSize + 1));
+  powerAllStart = Math.max(0, Math.min(N - windowSize, Math.round(powerAllStart)));
+  const start = powerAllStart, end = start + windowSize, xOf = i => POWER_ALL_PADL + ((i - start) / windowSize) * innerW;
+  powerAllWin = { start, n: windowSize, N };
+  const bodyBottom = h - POWER_ALL_BAR - POWER_ALL_DATE_BOTTOM, bodyHeight = Math.max(0, bodyBottom - POWER_ALL_HEAD);
+  const contentHeight = cs.length * POWER_ALL_ROW;
+  powerAllScrollY = Math.max(0, Math.min(Math.max(0, contentHeight - bodyHeight), powerAllScrollY));
+  let currentTotal = 0, currentCount = 0;
+  for (const c of cs) {
+    if (c.mws && c.mws[frame] != null) { currentTotal += c.mws[frame]; currentCount++; }
+  }
+  const capacityTotal = cs.reduce((sum, c) => sum + (c.cap_mw || 0), 0);
+  powerAllStatsEl.textContent = 'Production horaire enregistrée : ' + fmtInt(currentTotal) + ' MW · ' +
+    currentCount + '/' + cs.length + ' centrales avec données · Capacité installée : ' + fmtInt(capacityTotal) + ' MW';
+  const dateLabels = [];
+  cx.save(); cx.beginPath(); cx.rect(0, POWER_ALL_HEAD, w, bodyHeight); cx.clip();
+  cx.fillStyle = '#666'; cx.textBaseline = 'top'; cx.font = 'bold 12px "Segoe UI",Arial'; cx.textAlign = 'center';
+  for (let i = start; i < end; i++) {
+    if (i > start && modalDayKey(i) === modalDayKey(i - 1)) continue;
+    let dayEnd = i + 1;
+    while (dayEnd < end && modalDayKey(dayEnd) === modalDayKey(i)) dayEnd++;
+    const x = xOf(i), xCenter = (x + xOf(dayEnd)) / 2;
+    cx.strokeStyle = '#d5dce6'; cx.lineWidth = 1; cx.setLineDash([3, 3]);
+    cx.beginPath(); cx.moveTo(x, POWER_ALL_HEAD); cx.lineTo(x, bodyBottom); cx.stroke(); cx.setLineDash([]);
+    const d = new Date(modalDayKey(i) + 'T12:00:00Z');
+    const perDay = 24 * innerW / windowSize;
+    const label = perDay >= 100
+      ? d.toLocaleDateString('fr-CA', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' })
+      : (perDay >= 60 || d.getUTCDate() === 1 || i === start)
+        ? d.toLocaleDateString('fr-CA', { day: 'numeric', month: 'short', timeZone: 'UTC' })
+        : String(d.getUTCDate());
+    dateLabels.push({ label, x: xCenter });
+  }
+  const xCursor = frame >= start && frame < end ? xOf(frame) : null;
+  if (xCursor !== null) {
+    cx.strokeStyle = 'rgba(200,40,40,.85)'; cx.lineWidth = 1.5;
+    cx.beginPath(); cx.moveTo(xCursor, POWER_ALL_HEAD); cx.lineTo(xCursor, bodyBottom); cx.stroke();
+  }
+  for (let ci = 0; ci < cs.length; ci++) {
+    const c = cs[ci], rowTop = POWER_ALL_HEAD + ci * POWER_ALL_ROW - powerAllScrollY;
+    const plotTop = rowTop + 23, plotBottom = rowTop + POWER_ALL_ROW - 12, plotH = plotBottom - plotTop;
+    if (plotBottom < POWER_ALL_HEAD || rowTop > bodyBottom) continue;
+    if (ci) {
+      cx.strokeStyle = '#e3e6ef'; cx.lineWidth = 1;
+      cx.beginPath(); cx.moveTo(0, rowTop); cx.lineTo(w, rowTop); cx.stroke();
+    }
+    cx.fillStyle = '#1a1a2e'; cx.font = 'bold 11px "Segoe UI",Arial'; cx.textAlign = 'left'; cx.textBaseline = 'top';
+    cx.fillText(c.nom, 5, rowTop + 4);
+    const values = c.mws || [];
+    let maxValue = 0;
+    for (let i = start; i < end; i++) if (values[i] != null) maxValue = Math.max(maxValue, values[i]);
+    const capacity = c.cap_mw > 0 ? c.cap_mw : null;
+    const scaleValue = Math.max(maxValue, capacity || 0, 1);
+    const rawStep = Math.max(scaleValue * 1.08 / 4, 1);
+    const magnitude = Math.pow(10, Math.floor(Math.log10(rawStep)));
+    const normalized = rawStep / magnitude;
+    const step = (normalized <= 1 ? 1 : normalized <= 2 ? 2 : normalized <= 5 ? 5 : 10) * magnitude;
+    const extendsCapacity = capacity !== null && maxValue > capacity;
+    const yMax = capacity !== null && !extendsCapacity
+      ? capacity
+      : Math.max(step, Math.ceil(scaleValue * 1.08 / step) * step);
+    const yOf = value => plotTop + plotH * (1 - value / yMax);
+    cx.font = '10px "Segoe UI",Arial'; cx.textAlign = 'right'; cx.textBaseline = 'middle';
+    cx.fillStyle = '#666'; cx.strokeStyle = '#e3e6ef';
+    const ticks = [];
+    for (let value = 0; value < yMax; value += step) ticks.push(value);
+    if (!ticks.length || Math.abs(ticks[ticks.length - 1] - yMax) > 0.001) ticks.push(yMax);
+    for (const value of ticks) {
+      const y = yOf(value);
+      cx.beginPath(); cx.moveTo(POWER_ALL_PADL, y); cx.lineTo(w - POWER_ALL_PADR, y); cx.stroke();
+      cx.fillText(Math.round(value).toLocaleString('fr-CA') + ' MW', POWER_ALL_PADL - 6, y);
+    }
+    if (extendsCapacity) {
+      const y = yOf(capacity), label = 'Capacité : ' + Math.round(capacity).toLocaleString('fr-CA') + ' MW';
+      cx.save(); cx.beginPath(); cx.rect(POWER_ALL_PADL, plotTop, innerW, plotH); cx.clip();
+      cx.strokeStyle = '#1d5e8c'; cx.lineWidth = 1.2; cx.setLineDash([6, 4]);
+      cx.beginPath(); cx.moveTo(POWER_ALL_PADL, y); cx.lineTo(w - POWER_ALL_PADR, y); cx.stroke(); cx.setLineDash([]);
+      cx.font = 'bold 10px "Segoe UI",Arial'; cx.textAlign = 'right'; cx.textBaseline = 'bottom';
+      cx.strokeStyle = '#fff'; cx.lineWidth = 3; cx.strokeText(label, w - POWER_ALL_PADR - 4, y - 2);
+      cx.fillStyle = '#1d5e8c'; cx.fillText(label, w - POWER_ALL_PADR - 4, y - 2);
+      cx.restore();
+    }
+    cx.save(); cx.beginPath(); cx.rect(POWER_ALL_PADL, plotTop, innerW, plotH); cx.clip();
+    cx.beginPath(); cx.strokeStyle = '#e39a00'; cx.lineWidth = 2;
+    let drawing = false;
+    for (let i = start; i < end; i++) {
+      const value = values[i];
+      if (value == null) { drawing = false; continue; }
+      if (drawing) cx.lineTo(xOf(i), yOf(value));
+      else { cx.moveTo(xOf(i), yOf(value)); drawing = true; }
+    }
+    cx.stroke();
+    for (let dayStart = start; dayStart < end;) {
+      const day = modalDayKey(dayStart);
+      let dayEnd = dayStart + 1;
+      while (dayEnd < N && modalDayKey(dayEnd) === day) dayEnd++;
+      let peakIndex = -1, peakValue = -Infinity;
+      for (let i = Math.max(0, dayStart); i < dayEnd; i++) {
+        if (values[i] != null && values[i] > peakValue) { peakValue = values[i]; peakIndex = i; }
+      }
+      if (peakIndex >= start && peakIndex < end) {
+        const x = xOf(peakIndex), y = yOf(peakValue);
+        cx.fillStyle = '#e39a00'; cx.beginPath(); cx.arc(x, y, 2.5, 0, 2 * Math.PI); cx.fill();
+        cx.font = 'bold 10px "Segoe UI",Arial'; cx.textAlign = 'center'; cx.textBaseline = 'bottom';
+        const label = String(Math.round(peakValue));
+        cx.strokeStyle = '#fff'; cx.lineWidth = 3; cx.strokeText(label, x, Math.max(plotTop + 10, y - 3));
+        cx.fillStyle = '#222'; cx.fillText(label, x, Math.max(plotTop + 10, y - 3));
+      }
+      dayStart = dayEnd;
+    }
+    cx.restore();
+  }
+  cx.restore();
+  cx.fillStyle = '#1b2630'; cx.font = 'bold 12px "Segoe UI",Arial'; cx.textAlign = 'center'; cx.textBaseline = 'top';
+  for (const tick of dateLabels) {
+    cx.fillText(tick.label, tick.x, 10);
+    cx.fillText(tick.label, tick.x, bodyBottom + 4);
+  }
+  if (windowSize < N) {
+    const thumbW = Math.max(24, innerW * windowSize / N);
+    const thumbX = POWER_ALL_PADL + (innerW - thumbW) * (N > windowSize ? start / (N - windowSize) : 0);
+    cx.fillStyle = 'rgba(150,150,160,.28)'; cx.fillRect(POWER_ALL_PADL, h - 9, innerW, 8);
+    cx.fillStyle = 'rgba(80,80,100,.75)'; cx.fillRect(thumbX, h - 9, thumbW, 8);
+  }
+}
+powerAllCv.addEventListener('wheel', ev => {
+  if (!powerAllOpen || !powerAllWin.n) return;
+  ev.preventDefault();
+  if (ev.shiftKey || Math.abs(ev.deltaX) > Math.abs(ev.deltaY)) {
+    const delta = Math.abs(ev.deltaX) > Math.abs(ev.deltaY) ? ev.deltaX : ev.deltaY;
+    powerAllScrollBy(delta / Math.max(1, powerAllCv.clientWidth) * powerAllWin.n);
+  } else {
+    powerAllScrollY += ev.deltaY;
+    drawPowerAll();
+  }
+}, { passive: false });
+powerAllCv.addEventListener('pointerdown', ev => {
+  if (ev.button !== 0 || !powerAllOpen || !powerAllWin.n) return;
+  ev.preventDefault();
+  powerAllDrag = {
+    x: ev.clientX, y: ev.clientY, start: powerAllWin.start,
+    scrollY: powerAllScrollY, moved: false, axis: null
+  };
+});
+window.addEventListener('pointermove', ev => {
+  if (!powerAllDrag) return;
+  const dx = ev.clientX - powerAllDrag.x, dy = ev.clientY - powerAllDrag.y;
+  if (!powerAllDrag.moved && Math.max(Math.abs(dx), Math.abs(dy)) < 4) return;
+  powerAllDrag.moved = true;
+  if (!powerAllDrag.axis) powerAllDrag.axis = Math.abs(dx) >= Math.abs(dy) ? 'x' : 'y';
+  if (powerAllDrag.axis === 'x') {
+    const rect = powerAllCv.getBoundingClientRect();
+    powerAllStart = powerAllDrag.start - dx / Math.max(1, rect.width) * powerAllWin.n;
+  } else {
+    powerAllScrollY = powerAllDrag.scrollY - dy;
+  }
+  drawPowerAll();
+});
+window.addEventListener('pointerup', ev => {
+  if (!powerAllDrag) return;
+  const drag = powerAllDrag;
+  powerAllDrag = null;
+  if (drag.moved) return;
+  const rect = powerAllCv.getBoundingClientRect();
+  const x = (ev.clientX - rect.left) * (powerAllCv.width / rect.width);
+  const t = Math.max(0, Math.min(1, (x - POWER_ALL_PADL) / Math.max(1, powerAllCv.width - POWER_ALL_PADL - POWER_ALL_PADR)));
+  const f = Math.max(0, Math.min(N - 1, powerAllWin.start + Math.round(t * Math.max(0, powerAllWin.n - 1))));
+  stop(); go(f);
+});
+
 const allModalEl = document.getElementById('modal-all'), allCv = document.getElementById('modal-all-canvas'), allCtx = allCv.getContext('2d');
 const allDateEl = document.getElementById('modal-all-date'), allLegEl = document.getElementById('modal-all-legend');
 const allSel = document.getElementById('allVariationSel'), allMinSel = document.getElementById('allVariationMin'), allNote = document.getElementById('modal-all-note');
@@ -6608,7 +6889,10 @@ const flt = v => v > 0 ? 'variation minimale ≥ ' + v.toLocaleString('fr-CA') +
 const debitToggle = () => { const el = document.getElementById('debitAll'); el.classList.toggle('open'); document.getElementById('debitTri').innerHTML = el.classList.contains('open') ? '▴' : '▾'; drawTotalSpark(); };
 document.getElementById('debitTri').addEventListener('click', debitToggle);
 document.getElementById('debitTri2').addEventListener('click', debitToggle);
+document.getElementById('powerAllTrigger').addEventListener('click', openPowerAll);
 totSpark.addEventListener('click', openAll);
+document.getElementById('modal-power-all-close').addEventListener('click', closePowerAll);
+powerAllModalEl.addEventListener('click', ev => { if (ev.target === powerAllModalEl) closePowerAll(); });
 document.getElementById('modal-all-close').addEventListener('click', closeAll);
 allModalEl.addEventListener('click', (ev) => { if (ev.target === allModalEl) closeAll(); });
 allSel.addEventListener('change', allRecalc);
@@ -6713,6 +6997,11 @@ modalInfoClose.addEventListener('click', closeInfoModal);
 modalInfoEl.addEventListener('click', (ev) => { if (ev.target === modalInfoEl) closeInfoModal(); });
 modal.addEventListener('click', (ev)=>{ if (ev.target === modal) closeModal(); });
 document.addEventListener('keydown', (ev)=>{
+  if (powerAllOpen) {
+    if (ev.key === 'ArrowLeft' || ev.key === 'ArrowRight') { ev.preventDefault(); powerAllScrollBy((ev.key === 'ArrowLeft' ? -1 : 1) * 24 * 7); }
+    else if (ev.key === 'Escape') closePowerAll();
+    return;
+  }
   if (allOpen) {
     if (ev.key === 'ArrowLeft' || ev.key === 'ArrowRight') { ev.preventDefault(); allScrollBy((ev.key === 'ArrowLeft' ? -1 : 1) * (D.periode === 'horaire' ? 24 : 1) * 7); }
     else if (ev.key === 'Escape') closeAll();
@@ -6750,6 +7039,7 @@ modalCv.addEventListener('click', (ev)=>{
 window.addEventListener('resize', ()=>{
   drawTotalSpark();
   if (allOpen) drawAll();
+  if (powerAllOpen) drawPowerAll();
   if (modalIdx >= 0) drawBigChart();
   else if (modalNivResIdx >= 0) drawBigChartNivRes();
   else if (modalTurbIdx >= 0) drawTurbineModal();
