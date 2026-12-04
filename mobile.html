@@ -196,7 +196,7 @@ footer a{color:#bcd;text-decoration:underline}
 <div id="status">Chargement des donn&eacute;es&hellip;</div>
 
 <footer>
-  <span id="generatedAt">Mise &agrave; jour&nbsp;: 2026-12-04 12:02</span><br>
+  <span id="generatedAt">Mise &agrave; jour&nbsp;: 2026-12-04 16:03</span><br>
   <a id="link-readme" href="https://github.com/cg-247/saint-maurice#readme" target="_blank" rel="noopener">D&eacute;tails &amp; sources</a>
   &middot; <a href="mailto:charlesgauthier247@gmail.com?subject=Saint-Maurice%20%E2%80%94%20commentaire">Commentaires</a>
   &middot; <span title="Version de la PWA install&eacute;e">v2.24.5</span>
@@ -310,6 +310,35 @@ function debitScale(maxVal) {
   const n = Math.max(1, Math.ceil(need / step));
   return { step: step, n: n, yMax: step * n };
 }
+
+const STALE_AFTER_MS = 3 * 60 * 60 * 1000;
+
+// Une valeur horaire reste fraiche jusqu'a 3 h apres sa mesure; les series sans timestamps
+// (apports journaliers) conservent le signal stale immediat pour afficher leur date.
+function computeLastKnown(arr, times) {
+  if (!arr) return { eff: arr, stale: [] };
+  const eff = new Array(arr.length);
+  const stale = new Array(arr.length);
+  let last = null, lastTime = null;
+  for (let i = 0; i < arr.length; i++) {
+    const v = arr[i];
+    if (v !== null && v !== undefined) {
+      eff[i] = v;
+      stale[i] = false;
+      last = v;
+      lastTime = times ? times[i] : null;
+    } else if (last !== null) {
+      eff[i] = last;
+      stale[i] = !times || !Number.isFinite(times[i]) || !Number.isFinite(lastTime)
+        || times[i] - lastTime > STALE_AFTER_MS;
+    } else {
+      eff[i] = null;
+      stale[i] = false;
+    }
+  }
+  return { eff, stale };
+}
+
 
 
 // --- Acces aux frames meteo, tolerant aux deux formes ---
@@ -433,14 +462,20 @@ function statusStroke(c, val) {
     default:              return '#555';
   }
 }
-// Calque "derniere valeur connue" : si val[i] est null, renvoie la derniere valeur non-null.
-// Retourne aussi un flag stale = true si on a du remonter dans le passe.
+// Derniere valeur connue avec le MEME seuil de peremption (3 h) que le bureau :
+// computeLastKnown vient de shared-ui.js. Resultat memorise par tableau et par grille horaire.
+const lastKnownCache = new WeakMap();
 function effectiveAt(arr, i) {
-  if (arr[i] != null) return { v: arr[i], stale: false };
-  for (let k = i - 1; k >= 0; k--) {
-    if (arr[k] != null) return { v: arr[k], stale: true };
+  if (!arr) return { v: null, stale: false };
+  const times = D.timestamps;
+  let e = lastKnownCache.get(arr);
+  if (!e || e.n !== times.length || e.t0 !== times[0]) {
+    const ms = times.map(tsMsLocal);
+    e = { n: times.length, t0: times[0], r: computeLastKnown(arr, ms) };
+    lastKnownCache.set(arr, e);
   }
-  return { v: null, stale: false };
+  const v = e.r.eff[i];
+  return { v: v === undefined ? null : v, stale: !!e.r.stale[i] };
 }
 function fmtInt(v) { return (v == null) ? '—' : Math.round(v); }
 
@@ -801,7 +836,9 @@ function render() {
   document.getElementById('label').classList.remove('res');
   const c = D.centrales[selectedIdx];
   const i = frame;
-  const debCur = c.debits[i];
+  const eDeb  = effectiveAt(c.debits, i);
+  // Meme regle que le bureau : la couleur de statut suit la derniere valeur connue tant qu'elle est fraiche (<= 3 h), sinon neutre.
+  const debCur = eDeb.stale ? null : eDeb.v;
   const statCls = statusClass(c, debCur);
 
   // Mise a jour visuelle des chips
@@ -817,7 +854,6 @@ function render() {
   lab.classList.remove('status-vert','status-jaune','status-orange','status-rouge');
   if (statCls) lab.classList.add(statCls);
 
-  const eDeb  = effectiveAt(c.debits, i);
   const eTurb = effectiveAt(c.turbs,  i);
   const eDev  = effectiveAt(c.devs,   i);
   const eMw   = effectiveAt(c.mws,    i);

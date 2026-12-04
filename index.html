@@ -516,7 +516,7 @@ select{padding:2px 5px;font-size:11px;line-height:1.1;height:22px;
     &middot;
     <span title="Version de la PWA install&eacute;e">v2.24.5</span>
   </div>
-  <div id="generatedAt">Mise &agrave; jour&nbsp;: 2026-12-04 12:02</div>
+  <div id="generatedAt">Mise &agrave; jour&nbsp;: 2026-12-04 16:03</div>
 </div>
 <div id="modal-all">
   <div id="modal-all-card">
@@ -906,34 +906,6 @@ function drawTickLabel(cx, ts, x, y, baseFont) {
   cx.fillStyle = '#999';
   cx.fillText(p.sub, x, y + size + 3);
   cx.font = prevFont; cx.fillStyle = prevFill;
-}
-
-const STALE_AFTER_MS = 3 * 60 * 60 * 1000;
-
-// Une valeur horaire reste fraiche jusqu'a 3 h apres sa mesure; les series sans timestamps
-// (apports journaliers) conservent le signal stale immediat pour afficher leur date.
-function computeLastKnown(arr, times) {
-  if (!arr) return { eff: arr, stale: [] };
-  const eff = new Array(arr.length);
-  const stale = new Array(arr.length);
-  let last = null, lastTime = null;
-  for (let i = 0; i < arr.length; i++) {
-    const v = arr[i];
-    if (v !== null && v !== undefined) {
-      eff[i] = v;
-      stale[i] = false;
-      last = v;
-      lastTime = times ? times[i] : null;
-    } else if (last !== null) {
-      eff[i] = last;
-      stale[i] = !times || !Number.isFinite(times[i]) || !Number.isFinite(lastTime)
-        || times[i] - lastTime > STALE_AFTER_MS;
-    } else {
-      eff[i] = null;
-      stale[i] = false;
-    }
-  }
-  return { eff, stale };
 }
 
 // Construit la vue active a partir de ALL.byPeriode[key] + meta partages.
@@ -1406,6 +1378,35 @@ function debitScale(maxVal) {
   const n = Math.max(1, Math.ceil(need / step));
   return { step: step, n: n, yMax: step * n };
 }
+
+const STALE_AFTER_MS = 3 * 60 * 60 * 1000;
+
+// Une valeur horaire reste fraiche jusqu'a 3 h apres sa mesure; les series sans timestamps
+// (apports journaliers) conservent le signal stale immediat pour afficher leur date.
+function computeLastKnown(arr, times) {
+  if (!arr) return { eff: arr, stale: [] };
+  const eff = new Array(arr.length);
+  const stale = new Array(arr.length);
+  let last = null, lastTime = null;
+  for (let i = 0; i < arr.length; i++) {
+    const v = arr[i];
+    if (v !== null && v !== undefined) {
+      eff[i] = v;
+      stale[i] = false;
+      last = v;
+      lastTime = times ? times[i] : null;
+    } else if (last !== null) {
+      eff[i] = last;
+      stale[i] = !times || !Number.isFinite(times[i]) || !Number.isFinite(lastTime)
+        || times[i] - lastTime > STALE_AFTER_MS;
+    } else {
+      eff[i] = null;
+      stale[i] = false;
+    }
+  }
+  return { eff, stale };
+}
+
 
 
 // Notes explicatives affichees sous le panneau de pluie des modales (centrale et
