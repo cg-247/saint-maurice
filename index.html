@@ -516,7 +516,7 @@ select{padding:2px 5px;font-size:11px;line-height:1.1;height:22px;
     &middot;
     <span title="Version de la PWA install&eacute;e">v2.24.5</span>
   </div>
-  <div id="generatedAt">Mise &agrave; jour&nbsp;: 2026-12-09 12:03</div>
+  <div id="generatedAt">Mise &agrave; jour&nbsp;: 2026-12-09 13:01</div>
 </div>
 <div id="modal-all">
   <div id="modal-all-card">
@@ -546,7 +546,7 @@ select{padding:2px 5px;font-size:11px;line-height:1.1;height:22px;
     <div id="modal-power-all-title">Production &eacute;lectrique (nord &rarr; sud)<span id="modal-power-all-date"></span></div>
     <div id="modal-power-all-stats"></div>
     <canvas id="modal-power-all-canvas"></canvas>
-    <div id="modal-power-all-note">Puissance horaire r&eacute;elle par centrale ; les capacit&eacute;s install&eacute;es sont indiqu&eacute;es lorsque la production les d&eacute;passe.</div>
+    <div id="modal-power-all-note">Puissance estim&eacute;e &agrave; partir du d&eacute;bit turbin&eacute; et de la chute mesur&eacute;e au site. &Eacute;chelle commune : 0 &agrave; 300 MW, graduations de 50 MW. Pour Shawinigan, chaque sous-centrale a sa propre rang&eacute;e; les capacit&eacute;s install&eacute;es officielles sont 200 MW (-2) et 194 MW (-3).</div>
   </div>
 </div>
 <div id="modal">
@@ -1014,6 +1014,7 @@ function rebuildHoraireFromLoadedMonths() {
   const centrales = first.centrales.map(c => Object.assign({}, c, {
     debits: c.debits.slice(), turbs: c.turbs.slice(), devs: c.devs.slice(),
     mws: c.mws.slice(), trends: c.trends.slice(), stables: c.stables.slice(),
+    mwsSousGroupes: (c.mwsSousGroupes || []).map(sg => Object.assign({}, sg, { mws: sg.mws.slice() })),
     amonts: (c.amonts || []).slice(), avals: (c.avals || []).slice(),
     apports: (c.apports || []).slice(),
     man: (c.man || []).slice()
@@ -1064,6 +1065,20 @@ function rebuildHoraireFromLoadedMonths() {
         dest.turbs.push(...src.turbs);
         dest.devs.push(...src.devs);
         dest.mws.push(...src.mws);
+        const srcGroupsByName = new Map((src.mwsSousGroupes || []).map(sg => [sg.nom, sg]));
+        for (const destGroup of (dest.mwsSousGroupes || [])) {
+          const srcGroup = srcGroupsByName.get(destGroup.nom);
+          if (srcGroup) {
+            destGroup.mws.push(...srcGroup.mws);
+            srcGroupsByName.delete(destGroup.nom);
+          } else {
+            console.warn('Sous-groupe de centrale absent du mois ' + months[mi].month + ' : ' + destGroup.nom + ' — comble par null');
+            destGroup.mws.push(...nulls());
+          }
+        }
+        for (const orphan of srcGroupsByName.values()) {
+          console.warn('Sous-groupe de centrale present uniquement dans le mois ' + months[mi].month + ' : ' + orphan.nom + ' — ignore');
+        }
         dest.trends.push(...src.trends);
         dest.stables.push(...src.stables);
         if (dest.apports) { dest.apports.push(...(src.apports || nulls())); }
@@ -1072,6 +1087,7 @@ function rebuildHoraireFromLoadedMonths() {
         console.warn('Centrale absente du mois ' + months[mi].month + ' : ' + dest.id + ' (' + dest.nom + ') — comblee par null');
         dest.debits.push(...nulls()); dest.turbs.push(...nulls()); dest.devs.push(...nulls());
         dest.mws.push(...nulls());    dest.trends.push(...nulls()); dest.stables.push(...nulls());
+        for (const group of (dest.mwsSousGroupes || [])) group.mws.push(...nulls());
         if (dest.apports) { dest.apports.push(...nulls()); }
       }
     }
@@ -4963,12 +4979,118 @@ function drawBigChart() {
   modalCtx.fillStyle = 'rgba(150,150,160,.28)'; modalCtx.fillRect(padL, h - 9, innerW, 8);
   modalCtx.fillStyle = 'rgba(80,80,100,.75)';   modalCtx.fillRect(thumbX, h - 9, thumbW, 8);
 }
+function drawSeparatedPowerCharts(cx, series, start, end, xOf, innerW, pad) {
+  const h = modalCv.height, bodyBottom = h - pad.b;
+  const rowHeight = (bodyBottom - pad.t) / series.length;
+  cx.clearRect(0, 0, modalCv.width, h);
+
+  cx.fillStyle = '#666'; cx.textBaseline = 'top'; cx.font = 'bold 12px "Segoe UI",Arial';
+  for (let i = start; i < end;) {
+    const day = modalDayKey(i);
+    let dayEnd = i + 1;
+    while (dayEnd < end && modalDayKey(dayEnd) === day) dayEnd++;
+    const x = xOf(i), xCenter = (x + xOf(dayEnd)) / 2;
+    cx.strokeStyle = '#d5dce6'; cx.setLineDash([3, 3]);
+    cx.beginPath(); cx.moveTo(x, pad.t); cx.lineTo(x, bodyBottom); cx.stroke(); cx.setLineDash([]);
+    const date = new Date(day + 'T12:00:00Z');
+    const pxPerDay = 24 * innerW / (end - start);
+    const label = pxPerDay >= 100
+      ? date.toLocaleDateString('fr-CA', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' })
+      : (pxPerDay >= 60 || date.getUTCDate() === 1 || i === start)
+        ? date.toLocaleDateString('fr-CA', { day: 'numeric', month: 'short', timeZone: 'UTC' })
+        : String(date.getUTCDate());
+    cx.textAlign = 'center'; cx.fillStyle = '#1b2630';
+    cx.fillText(label, xCenter, 8);
+    cx.fillText(label, xCenter, bodyBottom + 6);
+    i = dayEnd;
+  }
+
+  for (let rowIndex = 0; rowIndex < series.length; rowIndex++) {
+    const s = series[rowIndex];
+    const rowTop = pad.t + rowIndex * rowHeight, rowBottom = rowTop + rowHeight;
+    const plotTop = rowTop + 22, plotBottom = rowBottom - 8, plotH = plotBottom - plotTop;
+    if (rowIndex) {
+      cx.strokeStyle = '#e3e6ef'; cx.lineWidth = 1;
+      cx.beginPath(); cx.moveTo(0, rowTop); cx.lineTo(modalCv.width, rowTop); cx.stroke();
+    }
+    cx.fillStyle = s.color; cx.font = 'bold 12px "Segoe UI",Arial'; cx.textAlign = 'left'; cx.textBaseline = 'top';
+    cx.fillText(s.name, pad.l, rowTop + 2);
+    drawPowerYAxis(cx, pad.l, pad.l + innerW, plotTop, plotBottom, 10, s);
+    drawPowerCapacity(cx, pad.l, pad.l + innerW, plotTop, plotBottom, s.capacity, s.capacityEstimated, 10, s.name);
+
+    cx.save(); cx.beginPath(); cx.rect(pad.l, plotTop, innerW, plotH); cx.clip();
+    cx.beginPath(); cx.strokeStyle = s.color; cx.lineWidth = 2.6;
+    let drawing = false;
+    for (let i = start; i < end; i++) {
+      const value = s.values[i];
+      if (value == null) { drawing = false; continue; }
+      const y = plotTop + plotH * (1 - value / POWER_Y_MAX);
+      if (drawing) cx.lineTo(xOf(i), y);
+      else { cx.moveTo(xOf(i), y); drawing = true; }
+    }
+    cx.stroke();
+
+    const peaks = [];
+    for (let dayStart = start; dayStart < end;) {
+      const day = modalDayKey(dayStart);
+      let visibleEnd = dayStart + 1;
+      while (visibleEnd < end && modalDayKey(visibleEnd) === day) visibleEnd++;
+      let fullStart = dayStart, fullEnd = visibleEnd;
+      while (fullStart > 0 && modalDayKey(fullStart - 1) === day) fullStart--;
+      while (fullEnd < N && modalDayKey(fullEnd) === day) fullEnd++;
+      let peakIndex = -1, peakValue = -Infinity;
+      for (let i = fullStart; i < fullEnd; i++) {
+        if (s.values[i] != null && s.values[i] > peakValue) { peakValue = s.values[i]; peakIndex = i; }
+      }
+      if (peakIndex >= start && peakIndex < end) peaks.push({ x: xOf(peakIndex), value: peakValue });
+      dayStart = visibleEnd;
+    }
+    cx.restore();
+
+    cx.font = 'bold 12px "Segoe UI",Arial'; cx.textAlign = 'center'; cx.textBaseline = 'bottom';
+    const labelLaneEnds = [];
+    for (const peak of peaks) {
+      const label = String(Math.round(peak.value));
+      const halfWidth = cx.measureText(label).width / 2 + 4;
+      const minX = pad.l + halfWidth, maxX = pad.l + innerW - halfWidth;
+      peak.labelX = minX <= maxX ? Math.max(minX, Math.min(maxX, peak.x)) : pad.l + innerW / 2;
+      const left = peak.labelX - halfWidth;
+      let lane = 0;
+      while (lane < labelLaneEnds.length && left <= labelLaneEnds[lane]) lane++;
+      peak.lane = lane;
+      labelLaneEnds[lane] = peak.labelX + halfWidth;
+      peak.y = plotTop + plotH * (1 - Math.min(peak.value, POWER_Y_MAX) / POWER_Y_MAX);
+      cx.fillStyle = s.color; cx.beginPath(); cx.arc(peak.x, peak.y, 3, 0, 2 * Math.PI); cx.fill();
+      const labelY = Math.max(plotTop + 10, peak.y - 5 - peak.lane * 16);
+      cx.strokeStyle = '#fff'; cx.lineWidth = 3; cx.strokeText(label, peak.labelX, labelY);
+      cx.fillStyle = '#222'; cx.fillText(label, peak.labelX, labelY);
+    }
+  }
+
+  if (frame >= start && frame < end) {
+    const x = xOf(frame);
+    cx.strokeStyle = 'rgba(200,40,40,.85)'; cx.lineWidth = 1.5;
+    cx.beginPath(); cx.moveTo(x, pad.t); cx.lineTo(x, bodyBottom); cx.stroke();
+  }
+  if (modalWin.scrollable) {
+    const thumbW = Math.max(24, innerW * modalWin.n / N);
+    const thumbX = pad.l + (innerW - thumbW) * (N > modalWin.n ? start / (N - modalWin.n) : 0);
+    cx.fillStyle = 'rgba(150,150,160,.28)'; cx.fillRect(pad.l, h - 9, innerW, 8);
+    cx.fillStyle = 'rgba(80,80,100,.75)'; cx.fillRect(thumbX, h - 9, thumbW, 8);
+  }
+}
 function drawPowerChart() {
   if (!modalPower || modalIdx < 0) return;
-  const c = D.centrales[modalIdx], values = c.mws || [];
+  const c = D.centrales[modalIdx];
+  const series = c.mwsSousGroupes && c.mwsSousGroupes.length
+    ? c.mwsSousGroupes.map((sg, i) => ({
+      name: sg.nom, values: sg.mws, color: POWER_SERIES_COLORS[i % POWER_SERIES_COLORS.length],
+      capacity: sg.cap_mw, capacityEstimated: !!sg.cap_mw_estime
+    }))
+    : [{ name: c.nom, values: c.mws || [], color: '#e39a00', capacity: c.cap_mw, capacityEstimated: false }];
   const w = modalCv.width = modalCv.clientWidth, h = modalCv.height = modalCv.clientHeight;
   if (!w || !h) return;
-  const pad = { l: 60, r: 20, t: 32, b: 42 };
+  const pad = { l: 60, r: 180, t: series.length > 1 ? 38 : 32, b: 42 };
   const innerW = w - pad.l - pad.r;
   const pxDay = modalPxDay(c), pxFrame = pxDay / 24;
   const windowSize = Math.max(1, Math.min(N, Math.round(innerW / pxFrame)));
@@ -4977,6 +5099,13 @@ function drawPowerChart() {
   const start = modalStart, end = start + windowSize, xSpan = windowSize;
   modalWin = { scrollable: N > windowSize, start, n: windowSize, N, keep: null };
   const cx = modalCtx, xOf = i => pad.l + ((i - start) / xSpan) * innerW;
+  if (series.length > 1) {
+    drawSeparatedPowerCharts(cx, series, start, end, xOf, innerW, pad);
+    modalStats.textContent = series.map(s =>
+      s.name + ' : courant ' + fmtInt(s.values[frame]) + ' MW · max ' + fmtInt(computeStats(s.values).max) + ' MW'
+    ).join(' · ');
+    return;
+  }
   const dailyPeaks = [];
   for (let dayStart = start; dayStart < end;) {
     const day = modalDayKey(dayStart);
@@ -4985,12 +5114,14 @@ function drawPowerChart() {
     let fullStart = dayStart, fullEnd = visibleEnd;
     while (fullStart > 0 && modalDayKey(fullStart - 1) === day) fullStart--;
     while (fullEnd < N && modalDayKey(fullEnd) === day) fullEnd++;
-    let peakIndex = -1, peakValue = -Infinity;
-    for (let i = fullStart; i < fullEnd; i++) {
-      if (values[i] != null && values[i] > peakValue) { peakValue = values[i]; peakIndex = i; }
-    }
-    if (peakIndex >= start && peakIndex < end) {
-      dailyPeaks.push({ index: peakIndex, value: peakValue, x: xOf(peakIndex), label: String(Math.round(peakValue)) });
+    for (const s of series) {
+      let peakIndex = -1, peakValue = -Infinity;
+      for (let i = fullStart; i < fullEnd; i++) {
+        if (s.values[i] != null && s.values[i] > peakValue) { peakValue = s.values[i]; peakIndex = i; }
+      }
+      if (peakIndex >= start && peakIndex < end) {
+        dailyPeaks.push({ index: peakIndex, value: peakValue, x: xOf(peakIndex), label: String(Math.round(peakValue)), color: s.color });
+      }
     }
     dayStart = visibleEnd;
   }
@@ -5009,41 +5140,20 @@ function drawPowerChart() {
   const labelLaneCount = labelLaneEnds.length;
   pad.t += labelLaneCount * 16;
   const innerH = h - pad.t - pad.b;
-  let maxValue = 0;
-  for (let i = start; i < end; i++) if (values[i] != null) maxValue = Math.max(maxValue, values[i]);
-  const capacity = c.cap_mw > 0 ? c.cap_mw : null;
-  const scaleValue = Math.max(maxValue, capacity || 0, 1);
-  const rawStep = Math.max(scaleValue * 1.08 / 5, 1);
-  const magnitude = Math.pow(10, Math.floor(Math.log10(rawStep)));
-  const normalized = rawStep / magnitude;
-  const step = (normalized <= 1 ? 1 : normalized <= 2 ? 2 : normalized <= 5 ? 5 : 10) * magnitude;
-  const extendsCapacity = capacity !== null && maxValue > capacity;
-  const yMax = capacity !== null && !extendsCapacity
-    ? capacity
-    : Math.max(step, Math.ceil(scaleValue * 1.08 / step) * step);
-  const yOf = value => pad.t + innerH * (1 - value / yMax);
+  const yOf = value => pad.t + innerH * (1 - value / POWER_Y_MAX);
   cx.clearRect(0, 0, w, h);
-  cx.strokeStyle = '#e3e6ef'; cx.lineWidth = 1; cx.fillStyle = '#666';
-  cx.font = '11px "Segoe UI",Arial'; cx.textAlign = 'right'; cx.textBaseline = 'middle';
-  const ticks = [];
-  for (let value = 0; value < yMax; value += step) ticks.push(value);
-  if (!ticks.length || Math.abs(ticks[ticks.length - 1] - yMax) > 0.001) ticks.push(yMax);
-  for (const value of ticks) {
-    const y = yOf(value);
-    cx.beginPath(); cx.moveTo(pad.l, y); cx.lineTo(pad.l + innerW, y); cx.stroke();
-    cx.fillText(Math.round(value).toLocaleString('fr-CA') + ' MW', pad.l - 6, y);
+  drawPowerYAxis(cx, pad.l, pad.l + innerW, pad.t, pad.t + innerH, 11, series[0]);
+  for (const s of series) {
+    drawPowerCapacity(cx, pad.l, pad.l + innerW, pad.t, pad.t + innerH, s.capacity, s.capacityEstimated, 11, series.length > 1 ? s.name : '');
   }
-  if (extendsCapacity) {
-    const yCapacity = yOf(capacity);
-    const capacityLabel = 'Capacité installée : ' + Math.round(capacity).toLocaleString('fr-CA') + ' MW';
-    cx.save(); cx.beginPath(); cx.rect(pad.l, pad.t, innerW, innerH); cx.clip();
-    cx.strokeStyle = '#1d5e8c'; cx.lineWidth = 1.5; cx.setLineDash([6, 4]);
-    cx.beginPath(); cx.moveTo(pad.l, yCapacity); cx.lineTo(pad.l + innerW, yCapacity); cx.stroke();
-    cx.setLineDash([]);
-    cx.font = 'bold 11px "Segoe UI",Arial'; cx.textAlign = 'right'; cx.textBaseline = 'bottom';
-    cx.strokeStyle = '#fff'; cx.lineWidth = 3; cx.strokeText(capacityLabel, pad.l + innerW - 4, yCapacity - 3);
-    cx.fillStyle = '#1d5e8c'; cx.fillText(capacityLabel, pad.l + innerW - 4, yCapacity - 3);
-    cx.restore();
+  if (series.length > 1) {
+    let legendX = pad.l;
+    cx.font = 'bold 11px "Segoe UI",Arial'; cx.textAlign = 'left'; cx.textBaseline = 'middle';
+    for (const s of series) {
+      cx.fillStyle = s.color; cx.fillRect(legendX, 13, 14, 3);
+      cx.fillStyle = '#333'; cx.fillText(s.name, legendX + 19, 14);
+      legendX += 25 + cx.measureText(s.name).width;
+    }
   }
   cx.fillStyle = '#666'; cx.textBaseline = 'top';
   const topDateY = labelLaneCount
@@ -5071,18 +5181,20 @@ function drawPowerChart() {
   }
 
   cx.save(); cx.beginPath(); cx.rect(pad.l, pad.t, innerW, innerH); cx.clip();
-  cx.beginPath(); cx.strokeStyle = '#e39a00'; cx.lineWidth = 2.6;
-  let started = false;
-  for (let i = start; i < end; i++) {
-    const value = values[i];
-    if (value == null) { started = false; continue; }
-    if (started) cx.lineTo(xOf(i), yOf(value));
-    else { cx.moveTo(xOf(i), yOf(value)); started = true; }
+  for (const s of series) {
+    cx.beginPath(); cx.strokeStyle = s.color; cx.lineWidth = 2.6;
+    let started = false;
+    for (let i = start; i < end; i++) {
+      const value = s.values[i];
+      if (value == null) { started = false; continue; }
+      if (started) cx.lineTo(xOf(i), yOf(value));
+      else { cx.moveTo(xOf(i), yOf(value)); started = true; }
+    }
+    cx.stroke();
   }
-  cx.stroke();
   for (const peak of dailyPeaks) {
-    peak.y = yOf(peak.value);
-    cx.fillStyle = '#e39a00'; cx.beginPath(); cx.arc(peak.x, peak.y, 3, 0, 2 * Math.PI); cx.fill();
+    peak.y = yOf(Math.min(peak.value, POWER_Y_MAX));
+    cx.fillStyle = peak.color; cx.beginPath(); cx.arc(peak.x, peak.y, 3, 0, 2 * Math.PI); cx.fill();
   }
   if (frame >= start && frame < end) {
     const x = xOf(frame);
@@ -5092,7 +5204,7 @@ function drawPowerChart() {
   cx.restore();
   cx.font = 'bold 12px "Segoe UI",Arial'; cx.textAlign = 'center'; cx.textBaseline = 'bottom';
   for (const peak of dailyPeaks) {
-    const labelY = peak.y - 5 - peak.lane * 16;
+    const labelY = Math.max(pad.t + 10, peak.y - 5 - peak.lane * 16);
     if (Math.abs(peak.labelX - peak.x) > 1) {
       cx.strokeStyle = 'rgba(34,34,34,.45)'; cx.lineWidth = 1;
       cx.beginPath(); cx.moveTo(peak.x, peak.y - 4); cx.lineTo(peak.labelX, labelY + 2); cx.stroke();
@@ -5106,12 +5218,18 @@ function drawPowerChart() {
     cx.fillStyle = 'rgba(150,150,160,.28)'; cx.fillRect(pad.l, h - 9, innerW, 8);
     cx.fillStyle = 'rgba(80,80,100,.75)'; cx.fillRect(thumbX, h - 9, thumbW, 8);
   }
-  const stats = computeStats(values);
-  modalStats.textContent =
-    'Courant : ' + fmtInt(values[frame]) + ' MW · ' +
-    'Min : ' + fmtInt(stats.min) + ' · ' +
-    'Moy : ' + fmtInt(stats.avg) + ' · ' +
-    'Max : ' + fmtInt(stats.max);
+  if (series.length > 1) {
+    modalStats.textContent = series.map(s =>
+      s.name + ' : courant ' + fmtInt(s.values[frame]) + ' MW · max ' + fmtInt(computeStats(s.values).max) + ' MW'
+    ).join(' · ');
+  } else {
+    const stats = computeStats(series[0].values);
+    modalStats.textContent =
+      'Courant : ' + fmtInt(series[0].values[frame]) + ' MW · ' +
+      'Min : ' + fmtInt(stats.min) + ' · ' +
+      'Moy : ' + fmtInt(stats.avg) + ' · ' +
+      'Max : ' + fmtInt(stats.max);
+  }
 }
 function modalScrollBy(frames) {
   if (modalIdx < 0 || !modalWin.scrollable) return;
@@ -5533,7 +5651,13 @@ function openPowerModal(k) {
   modalNote.innerHTML = ''; modalTable.innerHTML = '';
   modalHits = { top: 0, bot: 0, list: [] };
   modalTip.style.display = 'none';
-  modalTitle.textContent = D.centrales[k].nom + ' — production électrique';
+  const c = D.centrales[k];
+  modalTitle.textContent = c.mwsSousGroupes && c.mwsSousGroupes.length
+    ? c.nom + ' — production estimée par sous-centrale'
+    : c.nom + ' — production électrique estimée';
+  modalNote.innerHTML = c.mwsSousGroupes && c.mwsSousGroupes.length
+    ? 'Courbes et pics estim&eacute;s par sous-centrale &agrave; partir du d&eacute;bit turbin&eacute; mesur&eacute; et de la chute commune. Shawinigan-2 et -3 sont affich&eacute;es sur deux rang&eacute;es distinctes pour &eacute;viter l&rsquo;entrelacement. Les capacit&eacute;s install&eacute;es officielles sont de 200 MW pour -2 et 194 MW pour -3 (394 MW au total).'
+    : 'Puissance estim&eacute;e &agrave; partir du d&eacute;bit turbin&eacute; et de la chute mesur&eacute;e au site.';
   modal.classList.add('open');
   requestAnimationFrame(drawPowerChart);
 }
@@ -6350,7 +6474,39 @@ const powerAllCv = document.getElementById('modal-power-all-canvas');
 const powerAllCtx = powerAllCv.getContext('2d');
 const powerAllDateEl = document.getElementById('modal-power-all-date');
 const powerAllStatsEl = document.getElementById('modal-power-all-stats');
-const POWER_ALL_PADL = 74, POWER_ALL_PADR = 20, POWER_ALL_HEAD = 32, POWER_ALL_BAR = 14, POWER_ALL_DATE_BOTTOM = 24, POWER_ALL_ROW = 96;
+const POWER_ALL_PADL = 112, POWER_ALL_PADR = 180, POWER_ALL_HEAD = 32, POWER_ALL_BAR = 14, POWER_ALL_DATE_BOTTOM = 24, POWER_ALL_ROW = 112;
+const POWER_Y_MAX = 300;
+const POWER_Y_TICKS = [0, 50, 100, 150, 200, 250, 300];
+const POWER_SERIES_COLORS = ['#2563eb', '#e39a00'];
+function drawPowerYAxis(cx, left, right, top, bottom, fontSize, series) {
+  const color = series && series.color ? series.color : '#666';
+  cx.strokeStyle = '#e3e6ef'; cx.lineWidth = 1;
+  cx.font = (fontSize || 11) + 'px "Segoe UI",Arial';
+  cx.textAlign = 'right'; cx.textBaseline = 'middle';
+  for (const value of POWER_Y_TICKS) {
+    const y = top + (bottom - top) * (1 - value / POWER_Y_MAX);
+    cx.beginPath(); cx.moveTo(left, y); cx.lineTo(right, y); cx.stroke();
+    cx.fillStyle = color;
+    cx.fillText(value.toLocaleString('fr-CA') + ' MW', left - 6, y);
+  }
+  cx.strokeStyle = color; cx.lineWidth = 1;
+  cx.beginPath(); cx.moveTo(left, top); cx.lineTo(left, bottom); cx.stroke();
+}
+function drawPowerCapacity(cx, left, right, top, bottom, capacity, estimated, fontSize, seriesName) {
+  if (!(capacity > 0)) return;
+  const y = top + (bottom - top) * (1 - Math.min(capacity, POWER_Y_MAX) / POWER_Y_MAX);
+  cx.save(); cx.beginPath(); cx.rect(left, top, right - left, bottom - top); cx.clip();
+  cx.strokeStyle = '#1d5e8c'; cx.lineWidth = 1.2; cx.setLineDash([6, 4]);
+  cx.beginPath(); cx.moveTo(left, y); cx.lineTo(right, y); cx.stroke();
+  cx.restore();
+  const label = (estimated ? '≈' : '') + Math.round(capacity).toLocaleString('fr-CA') + ' MW' +
+    (seriesName ? ' (' + seriesName + ')' : '') +
+    (capacity > POWER_Y_MAX ? ' >' + POWER_Y_MAX : '');
+  cx.font = 'bold ' + (fontSize || 10) + 'px "Segoe UI",Arial';
+  cx.textAlign = 'left'; cx.textBaseline = 'middle';
+  cx.strokeStyle = '#fff'; cx.lineWidth = 3; cx.strokeText(label, right + 5, Math.max(top + 7, Math.min(bottom - 7, y)));
+  cx.fillStyle = '#1d5e8c'; cx.fillText(label, right + 5, Math.max(top + 7, Math.min(bottom - 7, y)));
+}
 let powerAllDrag = null;
 function powerAllScrollBy(frames) {
   if (!powerAllOpen || !powerAllWin.N) return;
@@ -6382,7 +6538,19 @@ function drawPowerAll() {
     date.toLocaleDateString('fr-CA', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' }) +
     (D.periode === 'horaire' && ts.length >= 13 ? ' · ' + ts.slice(11, 13) + ' h' : '');
   const cs = D.centrales.slice().reverse();
-  if (N < 2 || !cs.length) {
+  const rows = cs.flatMap(c => c.mwsSousGroupes && c.mwsSousGroupes.length
+    ? c.mwsSousGroupes.map((sg, i) => ({
+      name: sg.nom,
+      series: [{
+        name: sg.nom, values: sg.mws, color: POWER_SERIES_COLORS[i % POWER_SERIES_COLORS.length],
+        capacity: sg.cap_mw, capacityEstimated: !!sg.cap_mw_estime
+      }]
+    }))
+    : [{
+      name: c.nom,
+      series: [{ name: c.nom, values: c.mws || [], color: '#e39a00', capacity: c.cap_mw, capacityEstimated: false }]
+    }]);
+  if (N < 2 || !rows.length) {
     cx.fillStyle = '#666'; cx.font = '15px "Segoe UI",Arial'; cx.textAlign = 'center'; cx.textBaseline = 'middle';
     cx.fillText('Pas assez de données pour afficher la production.', w / 2, h / 2);
     powerAllWin = { start: 0, n: 0, N }; return;
@@ -6395,14 +6563,14 @@ function drawPowerAll() {
   const start = powerAllStart, end = start + windowSize, xOf = i => POWER_ALL_PADL + ((i - start) / windowSize) * innerW;
   powerAllWin = { start, n: windowSize, N };
   const bodyBottom = h - POWER_ALL_BAR - POWER_ALL_DATE_BOTTOM, bodyHeight = Math.max(0, bodyBottom - POWER_ALL_HEAD);
-  const contentHeight = cs.length * POWER_ALL_ROW;
+  const contentHeight = rows.length * POWER_ALL_ROW;
   powerAllScrollY = Math.max(0, Math.min(Math.max(0, contentHeight - bodyHeight), powerAllScrollY));
   let currentTotal = 0, currentCount = 0;
   for (const c of cs) {
     if (c.mws && c.mws[frame] != null) { currentTotal += c.mws[frame]; currentCount++; }
   }
   const capacityTotal = cs.reduce((sum, c) => sum + (c.cap_mw || 0), 0);
-  powerAllStatsEl.textContent = 'Production horaire enregistrée : ' + fmtInt(currentTotal) + ' MW · ' +
+  powerAllStatsEl.textContent = 'Production horaire estimée : ' + fmtInt(currentTotal) + ' MW · ' +
     currentCount + '/' + cs.length + ' centrales avec données · Capacité installée : ' + fmtInt(capacityTotal) + ' MW';
   const dateLabels = [];
   cx.save(); cx.beginPath(); cx.rect(0, POWER_ALL_HEAD, w, bodyHeight); cx.clip();
@@ -6428,8 +6596,8 @@ function drawPowerAll() {
     cx.strokeStyle = 'rgba(200,40,40,.85)'; cx.lineWidth = 1.5;
     cx.beginPath(); cx.moveTo(xCursor, POWER_ALL_HEAD); cx.lineTo(xCursor, bodyBottom); cx.stroke();
   }
-  for (let ci = 0; ci < cs.length; ci++) {
-    const c = cs[ci], rowTop = POWER_ALL_HEAD + ci * POWER_ALL_ROW - powerAllScrollY;
+  for (let ci = 0; ci < rows.length; ci++) {
+    const row = rows[ci], rowTop = POWER_ALL_HEAD + ci * POWER_ALL_ROW - powerAllScrollY;
     const plotTop = rowTop + 23, plotBottom = rowTop + POWER_ALL_ROW - 12, plotH = plotBottom - plotTop;
     if (plotBottom < POWER_ALL_HEAD || rowTop > bodyBottom) continue;
     if (ci) {
@@ -6437,70 +6605,52 @@ function drawPowerAll() {
       cx.beginPath(); cx.moveTo(0, rowTop); cx.lineTo(w, rowTop); cx.stroke();
     }
     cx.fillStyle = '#1a1a2e'; cx.font = 'bold 11px "Segoe UI",Arial'; cx.textAlign = 'left'; cx.textBaseline = 'top';
-    cx.fillText(c.nom, 5, rowTop + 4);
-    const values = c.mws || [];
-    let maxValue = 0;
-    for (let i = start; i < end; i++) if (values[i] != null) maxValue = Math.max(maxValue, values[i]);
-    const capacity = c.cap_mw > 0 ? c.cap_mw : null;
-    const scaleValue = Math.max(maxValue, capacity || 0, 1);
-    const rawStep = Math.max(scaleValue * 1.08 / 4, 1);
-    const magnitude = Math.pow(10, Math.floor(Math.log10(rawStep)));
-    const normalized = rawStep / magnitude;
-    const step = (normalized <= 1 ? 1 : normalized <= 2 ? 2 : normalized <= 5 ? 5 : 10) * magnitude;
-    const extendsCapacity = capacity !== null && maxValue > capacity;
-    const yMax = capacity !== null && !extendsCapacity
-      ? capacity
-      : Math.max(step, Math.ceil(scaleValue * 1.08 / step) * step);
-    const yOf = value => plotTop + plotH * (1 - value / yMax);
-    cx.font = '10px "Segoe UI",Arial'; cx.textAlign = 'right'; cx.textBaseline = 'middle';
-    cx.fillStyle = '#666'; cx.strokeStyle = '#e3e6ef';
-    const ticks = [];
-    for (let value = 0; value < yMax; value += step) ticks.push(value);
-    if (!ticks.length || Math.abs(ticks[ticks.length - 1] - yMax) > 0.001) ticks.push(yMax);
-    for (const value of ticks) {
-      const y = yOf(value);
-      cx.beginPath(); cx.moveTo(POWER_ALL_PADL, y); cx.lineTo(w - POWER_ALL_PADR, y); cx.stroke();
-      cx.fillText(Math.round(value).toLocaleString('fr-CA') + ' MW', POWER_ALL_PADL - 6, y);
+    cx.fillText(row.name, 5, rowTop + 4);
+    if (row.series.length > 1) {
+      let legendX = 12 + cx.measureText(row.name).width;
+      for (const s of row.series) {
+        cx.strokeStyle = s.color; cx.lineWidth = 2;
+        cx.beginPath(); cx.moveTo(legendX, rowTop + 9); cx.lineTo(legendX + 11, rowTop + 9); cx.stroke();
+        cx.fillStyle = '#333'; cx.fillText(s.name, legendX + 15, rowTop + 4);
+        legendX += 22 + cx.measureText(s.name).width;
+      }
     }
-    if (extendsCapacity) {
-      const y = yOf(capacity), label = 'Capacité : ' + Math.round(capacity).toLocaleString('fr-CA') + ' MW';
-      cx.save(); cx.beginPath(); cx.rect(POWER_ALL_PADL, plotTop, innerW, plotH); cx.clip();
-      cx.strokeStyle = '#1d5e8c'; cx.lineWidth = 1.2; cx.setLineDash([6, 4]);
-      cx.beginPath(); cx.moveTo(POWER_ALL_PADL, y); cx.lineTo(w - POWER_ALL_PADR, y); cx.stroke(); cx.setLineDash([]);
-      cx.font = 'bold 10px "Segoe UI",Arial'; cx.textAlign = 'right'; cx.textBaseline = 'bottom';
-      cx.strokeStyle = '#fff'; cx.lineWidth = 3; cx.strokeText(label, w - POWER_ALL_PADR - 4, y - 2);
-      cx.fillStyle = '#1d5e8c'; cx.fillText(label, w - POWER_ALL_PADR - 4, y - 2);
-      cx.restore();
-    }
+    const yOf = value => plotTop + plotH * (1 - value / POWER_Y_MAX);
+    drawPowerYAxis(cx, POWER_ALL_PADL, w - POWER_ALL_PADR, plotTop, plotBottom, 10, row.series[0]);
     cx.save(); cx.beginPath(); cx.rect(POWER_ALL_PADL, plotTop, innerW, plotH); cx.clip();
-    cx.beginPath(); cx.strokeStyle = '#e39a00'; cx.lineWidth = 2;
-    let drawing = false;
-    for (let i = start; i < end; i++) {
-      const value = values[i];
-      if (value == null) { drawing = false; continue; }
-      if (drawing) cx.lineTo(xOf(i), yOf(value));
-      else { cx.moveTo(xOf(i), yOf(value)); drawing = true; }
-    }
-    cx.stroke();
-    for (let dayStart = start; dayStart < end;) {
-      const day = modalDayKey(dayStart);
-      let dayEnd = dayStart + 1;
-      while (dayEnd < N && modalDayKey(dayEnd) === day) dayEnd++;
-      let peakIndex = -1, peakValue = -Infinity;
-      for (let i = Math.max(0, dayStart); i < dayEnd; i++) {
-        if (values[i] != null && values[i] > peakValue) { peakValue = values[i]; peakIndex = i; }
+    for (const s of row.series) {
+      cx.beginPath(); cx.strokeStyle = s.color; cx.lineWidth = 2;
+      let drawing = false;
+      for (let i = start; i < end; i++) {
+        const value = s.values[i];
+        if (value == null) { drawing = false; continue; }
+        if (drawing) cx.lineTo(xOf(i), yOf(value));
+        else { cx.moveTo(xOf(i), yOf(value)); drawing = true; }
       }
-      if (peakIndex >= start && peakIndex < end) {
-        const x = xOf(peakIndex), y = yOf(peakValue);
-        cx.fillStyle = '#e39a00'; cx.beginPath(); cx.arc(x, y, 2.5, 0, 2 * Math.PI); cx.fill();
-        cx.font = 'bold 10px "Segoe UI",Arial'; cx.textAlign = 'center'; cx.textBaseline = 'bottom';
-        const label = String(Math.round(peakValue));
-        cx.strokeStyle = '#fff'; cx.lineWidth = 3; cx.strokeText(label, x, Math.max(plotTop + 10, y - 3));
-        cx.fillStyle = '#222'; cx.fillText(label, x, Math.max(plotTop + 10, y - 3));
+      cx.stroke();
+      for (let dayStart = start; dayStart < end;) {
+        const day = modalDayKey(dayStart);
+        let dayEnd = dayStart + 1;
+        while (dayEnd < N && modalDayKey(dayEnd) === day) dayEnd++;
+        let peakIndex = -1, peakValue = -Infinity;
+        for (let i = Math.max(0, dayStart); i < dayEnd; i++) {
+          if (s.values[i] != null && s.values[i] > peakValue) { peakValue = s.values[i]; peakIndex = i; }
+        }
+        if (peakIndex >= start && peakIndex < end) {
+          const x = xOf(peakIndex), y = yOf(Math.min(peakValue, POWER_Y_MAX));
+          cx.fillStyle = s.color; cx.beginPath(); cx.arc(x, y, 2.5, 0, 2 * Math.PI); cx.fill();
+          cx.font = 'bold 10px "Segoe UI",Arial'; cx.textAlign = 'center'; cx.textBaseline = 'bottom';
+          const label = String(Math.round(peakValue));
+          cx.strokeStyle = '#fff'; cx.lineWidth = 3; cx.strokeText(label, x, Math.max(plotTop + 10, y - 3));
+          cx.fillStyle = '#222'; cx.fillText(label, x, Math.max(plotTop + 10, y - 3));
+        }
+        dayStart = dayEnd;
       }
-      dayStart = dayEnd;
     }
     cx.restore();
+    for (const s of row.series) {
+      drawPowerCapacity(cx, POWER_ALL_PADL, w - POWER_ALL_PADR, plotTop, plotBottom, s.capacity, s.capacityEstimated, 10, row.series.length > 1 ? s.name : '');
+    }
   }
   cx.restore();
   cx.fillStyle = '#1b2630'; cx.font = 'bold 12px "Segoe UI",Arial'; cx.textAlign = 'center'; cx.textBaseline = 'top';
