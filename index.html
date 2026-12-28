@@ -516,7 +516,7 @@ select{padding:2px 5px;font-size:11px;line-height:1.1;height:22px;
     &middot;
     <span title="Version de la PWA install&eacute;e">v2.24.5</span>
   </div>
-  <div id="generatedAt">Mise &agrave; jour&nbsp;: 2026-12-28 12:18</div>
+  <div id="generatedAt">Mise &agrave; jour&nbsp;: 2026-12-28 16:18</div>
 </div>
 <div id="modal-all">
   <div id="modal-all-card">
@@ -676,14 +676,14 @@ function setGeneratedAt(iso) {
 // Icones charges depuis assets/icons/*.png (sortis du HTML pour l'alleger).
 const iconNames = ["debit","deverse","eclair","turbine-vert","apport","centrale","barrage","turbine-francis","turbine-kaplan","niveau","info","pluie","station-meteo","temperature"];
 
-// Plage de debit total que HQ semble maintenir, par centrale et par saison (config/metadata/plages-debit-*.json, ajustable) :
-// { saisons: { nom: 'MM-JJ' (debut) }, centrales: { nom: { saison: [min, max] } } }.
-const PLAGES_DEBIT = {"saisons":{"printemps":"03-20","ete":"06-21","automne":"09-23","hiver":"12-21"},"centrales":{"La Gabelle":{"printemps":[530.0,750.0],"ete":[300.0,560.0],"automne":[295.0,420.0],"hiver":[295.0,420.0]},"Shawinigan":{"printemps":[510.0,725.0],"ete":[315.0,580.0],"automne":[280.0,420.0],"hiver":[280.0,420.0]},"Grand-Mere":{"printemps":[575.0,985.0],"ete":[305.0,655.0],"automne":[270.0,410.0],"hiver":[270.0,410.0]},"La Tuque":{"printemps":[435.0,835.0],"ete":[265.0,575.0],"automne":[215.0,385.0],"hiver":[215.0,385.0]},"Beaumont":{"printemps":[340.0,715.0],"ete":[215.0,470.0],"automne":[195.0,350.0],"hiver":[195.0,350.0]},"Trenche":{"printemps":[275.0,610.0],"ete":[180.0,425.0],"automne":[205.0,325.0],"hiver":[205.0,325.0]},"Rapide-Blanc":{"printemps":[205.0,435.0],"ete":[120.0,295.0],"automne":[205.0,255.0],"hiver":[205.0,255.0]},"Rapides-des-Coeurs":{"printemps":[175.0,390.0],"ete":[130.0,280.0],"automne":[150.0,225.0],"hiver":[150.0,225.0]},"Chute-Allard":{"printemps":[155.0,350.0],"ete":[120.0,260.0],"automne":[160.0,220.0],"hiver":[160.0,220.0]}}};
-// ZONE pale (vert) entre le min et le max de la plage visee. Les valeurs de chaque saison sont ancrees au MILIEU de la saison
+// Plage de debit total que HQ semble maintenir, par centrale et par periode (config/metadata/plages-debit-*.json, ajustable) :
+// { periodes: { nom: 'MM-JJ' (debut) }, centrales: { nom: { periode: [min, max] } } }.
+const PLAGES_DEBIT = {"periodes":{"debut_hiver":"12-21","fin_hiver":"02-04","debut_printemps":"03-20","fin_printemps":"05-06","debut_ete":"06-21","fin_ete":"08-07","debut_automne":"09-23","fin_automne":"11-07"},"centrales":{"La Gabelle":{"debut_hiver":[535.0,635.0],"fin_hiver":[535.0,635.0],"debut_printemps":[530.0,750.0],"fin_printemps":[530.0,750.0],"debut_ete":[240.0,340.0],"fin_ete":[360.0,575.0],"debut_automne":[295.0,425.0],"fin_automne":[535.0,635.0]},"Shawinigan":{"debut_hiver":[445.0,740.0],"fin_hiver":[445.0,740.0],"debut_printemps":[510.0,730.0],"fin_printemps":[510.0,730.0],"debut_ete":[295.0,585.0],"fin_ete":[365.0,575.0],"debut_automne":[280.0,425.0],"fin_automne":[445.0,740.0]},"Grand-Mere":{"debut_hiver":[760.0,985.0],"fin_hiver":[440.0,715.0],"debut_printemps":[495.0,900.0],"fin_printemps":[630.0,985.0],"debut_ete":[285.0,785.0],"fin_ete":[370.0,645.0],"debut_automne":[275.0,425.0],"fin_automne":[440.0,715.0]},"La Tuque":{"debut_hiver":[550.0,795.0],"fin_hiver":[290.0,615.0],"debut_printemps":[385.0,680.0],"fin_printemps":[445.0,850.0],"debut_ete":[210.0,640.0],"fin_ete":[310.0,535.0],"debut_automne":[220.0,395.0],"fin_automne":[290.0,615.0]},"Beaumont":{"debut_hiver":[470.0,690.0],"fin_hiver":[255.0,560.0],"debut_printemps":[335.0,550.0],"fin_printemps":[345.0,720.0],"debut_ete":[215.0,515.0],"fin_ete":[250.0,465.0],"debut_automne":[195.0,350.0],"fin_automne":[255.0,560.0]},"Trenche":{"debut_hiver":[400.0,600.0],"fin_hiver":[250.0,505.0],"debut_printemps":[210.0,705.0],"fin_printemps":[275.0,565.0],"debut_ete":[180.0,405.0],"fin_ete":[230.0,425.0],"debut_automne":[205.0,330.0],"fin_automne":[250.0,505.0]},"Rapide-Blanc":{"debut_hiver":[395.0,490.0],"fin_hiver":[230.0,435.0],"debut_printemps":[200.0,415.0],"fin_printemps":[210.0,435.0],"debut_ete":[115.0,395.0],"fin_ete":[120.0,240.0],"debut_automne":[205.0,255.0],"fin_automne":[230.0,435.0]},"Rapides-des-Coeurs":{"debut_hiver":[215.0,310.0],"fin_hiver":[215.0,310.0],"debut_printemps":[165.0,320.0],"fin_printemps":[205.0,390.0],"debut_ete":[110.0,270.0],"fin_ete":[150.0,295.0],"debut_automne":[155.0,245.0],"fin_automne":[215.0,310.0]},"Chute-Allard":{"debut_hiver":[235.0,435.0],"fin_hiver":[220.0,295.0],"debut_printemps":[145.0,380.0],"fin_printemps":[170.0,280.0],"debut_ete":[105.0,230.0],"fin_ete":[135.0,300.0],"debut_automne":[160.0,225.0],"fin_automne":[220.0,295.0]}}};
+// ZONE pale (vert) entre le min et le max de la plage visee. Les valeurs de chaque periode sont ancrees au MILIEU de la periode
 // et interpolees en continu (lissage « smoothstep ») entre deux ancres voisines, en boucle sur l'annee : la zone se deforme
-// doucement d'une saison a l'autre, sans marche ni coupure. tsOf(k) = horodatage de la colonne k, xOf(k) = son abscisse,
+// doucement d'une periode a l'autre, sans marche ni coupure. tsOf(k) = horodatage de la colonne k, xOf(k) = son abscisse,
 // yOf(v) = ordonnee d'un debit.
-const PLAGE_FILL = 'rgba(46,160,67,.13)', PLAGE_LABEL = 'Plage visée (saison)';
+const PLAGE_FILL = 'rgba(46,160,67,.13)', PLAGE_LABEL = 'Plage visée (périodes)';
 function plageHas(nom) { return !!(PLAGES_DEBIT.centrales || {})[nom]; }
 function plageDoy(ts) {   // jour de l'annee fractionnaire (annee non bissextile : le 29 fevrier compte pour le 28)
   const m = /^(\d{4})-(\d{2})-(\d{2})(?:[ T](\d{2}))?/.exec(String(ts || ''));
@@ -692,9 +692,9 @@ function plageDoy(ts) {   // jour de l'annee fractionnaire (annee non bissextile
   return (Date.UTC(2001, mo - 1, d) - Date.UTC(2001, 0, 1)) / 864e5 + (m[4] ? +m[4] / 24 : 0.5);
 }
 let _plageAnch = null;
-function plageAnchors() {   // [{ s: saison, mid: jour de l'annee }] triees par mid ; le milieu d'une saison peut passer l'an (hiver)
+function plageAnchors() {   // [{ s: periode, mid: jour de l'annee }] triees par mid ; l'hiver passe l'an
   if (_plageAnch) return _plageAnch;
-  const st = Object.keys(PLAGES_DEBIT.saisons || {}).map(k => ({ s: k, d: plageDoy('2001-' + PLAGES_DEBIT.saisons[k]) - 0.5 })).sort((a, b) => a.d - b.d);
+  const st = Object.keys(PLAGES_DEBIT.periodes || {}).map(k => ({ s: k, d: plageDoy('2001-' + PLAGES_DEBIT.periodes[k]) - 0.5 })).sort((a, b) => a.d - b.d);
   _plageAnch = st.map((a, i) => {
     const nx = st[(i + 1) % st.length], len = ((nx.d - a.d) + 365) % 365 || 365;
     return { s: a.s, mid: (a.d + len / 2) % 365 };
